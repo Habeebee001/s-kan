@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash } from 'node:crypto';
+import {originAllowed} from './request-origin.js';
 import { promisify } from 'node:util';
 import { db, transaction, initialState, audit } from './store.js';
 const scrypt=promisify(scryptCallback);
@@ -34,7 +35,7 @@ export async function identity(req,res,next){
 export function writeGuard(req,res,next){
  if(['GET','HEAD','OPTIONS'].includes(req.method))return next();
  if(req.headers['x-sokan-request']!=='1'||!req.is('application/json')||req.headers['sec-fetch-site']==='cross-site')return res.status(403).json({error:'Same-origin JSON request required'});
- if(req.headers.origin){try{const expected=process.env.APP_ORIGIN?new URL(process.env.APP_ORIGIN).host:req.headers.host;if(new URL(req.headers.origin).host!==expected)return res.status(403).json({error:'Origin not allowed'});}catch{return res.status(403).json({error:'Invalid origin'});}}
+ if(!originAllowed(req.headers.origin,req.headers.host))return res.status(403).json({error:'Origin not allowed. Open the canonical Sōkan URL and try again.'});
  next();
 }
 // Database-backed fixed-window limit shared by all function instances. No raw IP/email is stored.

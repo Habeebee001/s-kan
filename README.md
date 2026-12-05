@@ -36,7 +36,7 @@ Production requires login by default. `ENABLE_DEMO=true` explicitly enables the 
 - Atomic global contact claims when reserving, saving drafts, or manually recording outreach stages
 - Global suppression blocks subsequent claims and drafts; changing a local stage does not clear suppression
 - Operator-provisioned superadmin with aggregate platform counts/security events, not access to other users' message bodies
-- 39 API/security/database integration tests, a real Chromium browser flow, and GitHub Actions CI
+- 52 API/security/database/research integration tests, a real Chromium browser flow, and GitHub Actions CI
 
 ## Superadmin setup
 
@@ -58,7 +58,7 @@ Claims do not expire or release automatically in this batch; this favors duplica
 
 ## Still disabled / not implemented
 
-No live scraping/discovery, sending, mailbox connections, reply synchronization, automatic schedule execution, AI inference, or automated backups. Manually entered prospects are unscored and unverified, not automatically qualified. All seeded sample emails end in `.example`. No messages have been sent.
+No unrestricted scraping, email sending, mailbox connections, reply synchronization, automatic schedule execution, AI inference, or automated backups. Google Places research is implemented but requires an owner-configured API key and enabled provider billing; it has not been validated against a live Places account. Manually entered prospects are unscored and unverified, not automatically qualified. All seeded sample emails end in `.example`. No messages have been sent.
 
 This remains a **pilot foundation, not a production-ready SaaS**. Before public rollout: verified-email onboarding/recovery, PostgreSQL RLS and expanded live-driver isolation coverage, per-user quotas/abuse prevention, team membership, encrypted managed backups/restoration tests, TLS and secure-cookie configuration, privacy/retention/deletion workflows, provider OAuth and compliance review. SQLite credentials/contact records are protected by local file permissions, not database encryption at rest; use an encrypted storage volume. Authentication rate limits now use database-backed fixed windows, shared across function instances. Superadmin events are local audit records, not tamper-proof external logs.
 
@@ -77,3 +77,11 @@ For **Turso**, configure `TURSO_DATABASE_URL` (plain `libsql://` URL) and `TURSO
 PostgreSQL remains supported via `DATABASE_URL` or `POSTGRES_URL`. If either Turso setting is present, Turso takes priority. With no hosted settings, standalone local runs use SQLite; Vercel never falls back to SQLite.
 
 Turso adapter tests use temporary local libSQL files and two independent server processes, exercising persistence, workspace isolation, concurrent reservations, rollback, and missing-token diagnostics. These do **not** prove connectivity to your Turso Cloud database. PostgreSQL tests use embedded PGlite locally and a disposable PostgreSQL service in CI. All tests clear inherited cloud database credentials and never send outreach messages.
+
+## Business research
+
+**Scout businesses** is now a dedicated provider-backed research workspace, separate from the CRM. Configure `GOOGLE_PLACES_API_KEY` as a Sensitive server-side Vercel variable, enable **Places API (New)** and billing in Google Cloud, and redeploy. Review Google’s current usage, attribution and permitted retention requirements before real use. Reviews and phone/website fields can trigger higher billing tiers; provider calls are not free or unlimited. Restrict the key to the Places API, not HTTP referrers for this server-side client.
+
+A run searches up to three city/country locations (10 results per location) and shortlists operational businesses with a returned review in the past 90 days and no returned website field. Unknown activity, closed businesses and existing websites are excluded from the shortlist but visible for review. This does not prove website absence, owner identity or ability to pay. No email is guessed; Places generally supplies phone contact paths, not owner email. Phone-only leads cannot receive email drafts. Shortlist imports preserve provider provenance and join existing deduplication rules (place ID/phone plus normalized identity).
+
+Runs persist per workspace, with a 5-run daily workspace cap and 25-run platform cap to contain costs. Foreground runs require the tab/request to remain open; saved schedules do not execute automatically. Provider snapshots older than 24 hours are hidden and cannot be imported; run history is pruned on new runs. This is not full provider-data deletion/retention enforcement: imported records and existing stored snapshots need a production purge policy and provider terms review before rollout. Automated email enrichment, broad web/ad-library research, scheduled workers and AI agents remain future work.

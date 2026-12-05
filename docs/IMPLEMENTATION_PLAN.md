@@ -57,3 +57,7 @@ A separate Sōkan Vercel project is prepared with a Node 22 API entry, PostgreSQ
 ## Turso deployment update
 
 Turso/libSQL is now an alternative hosted adapter with primary write transactions, schema initialization, fail-closed URL/token validation, provider-specific diagnostics and multi-process local libSQL regression tests. The database URL is configured in Vercel; a server-side TURSO_AUTH_TOKEN is still required before cloud connectivity and deployed persistence can be verified. PostgreSQL remains available but is not a fallback for a partial Turso configuration.
+
+## Research/navigation update
+
+Added favicon, independently scrollable sidebar, functional workspace-settings selector, explicit signup/cookie confirmation, trusted Vercel-origin handling, and dedicated research workspace. A bounded Google Places (New) search adapter now supports multiple cities, recent-review/activity qualification, provider-source evidence, per-workspace run history, shortlisting and CRM import. Provider setup is still required; no live Google account has been used. Tests use isolated server fixtures, never fabricated results in the deployed product. Foreground search is not scheduled/background scouting, and Places does not supply emails. Data-retention/Google attribution requirements need owner review before real usage.

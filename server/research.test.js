@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {originAllowed} from './request-origin.js';
+import {validateBrief,qualifyPlace,searchBusinesses} from './research-provider.js';
+const now=Date.parse('2026-12-05T10:00:00Z');
+const place={id:'synthetic-place',displayName:{text:'Test Florist'},businessStatus:'OPERATIONAL',reviews:[{publishTime:'2026-12-01T00:00:00Z'}],rating:4.8,userRatingCount:60,internationalPhoneNumber:'+1 555 010 1234',googleMapsUri:'https://maps.google.com/?cid=synthetic'};
+test('research accepts bounded multi-location batches, rejects invalid inputs',()=>{assert.deepEqual(validateBrief({niche:' Florists ',locations:['Dubai, UAE','London, UK','Dubai, UAE']}),{niche:'Florists',locations:['Dubai, UAE','London, UK']});assert.throws(()=>validateBrief({niche:'Florists',locations:['a','b','c','d']}));assert.throws(()=>validateBrief({niche:'',locations:['London']}));});
+test('shortlist needs operational business, recent evidence, and no listed website',()=>{const c=qualifyPlace(place,{niche:'Florist',location:'Toronto, Canada',now});assert.equal(c.qualified,true);assert.equal(c.score,100);assert.equal(c.email,'');assert.equal(c.country,'Canada');assert.match(c.websiteStatus,/unverified/);assert.equal(qualifyPlace({...place,websiteUri:'https://example.com'},{location:'Toronto, Canada',now}).qualified,false);assert.equal(qualifyPlace({...place,businessStatus:'CLOSED_PERMANENTLY'},{location:'Toronto, Canada',now}).qualified,false);});
+test('unknown, stale, and future activity never becomes an active prospect',()=>{for(const reviews of [[],[{publishTime:'2024-01-01'}],[{publishTime:'2027-01-01'}]])assert.equal(qualifyPlace({...place,reviews},{location:'Dubai, UAE',now}).qualified,false);});
+test('research never fabricates a result or calls a provider without credentials',async()=>{let called=false;await assert.rejects(searchBusinesses({niche:'Florist',locations:['Dubai, UAE']},{apiKey:'',fetchImpl:()=>{called=true}}),/Connect Google Places/);assert.equal(called,false);});
+test('provider requests are fixed-host, limited and deduplicated across locations',async()=>{let calls=0;const result=await searchBusinesses({niche:'Florist',locations:['Dubai, UAE','London, UK']},{apiKey:'synthetic-test-key',now,fetchImpl:async(url,options)=>{calls++;assert.equal(url,'https://places.googleapis.com/v1/places:searchText');assert.equal(JSON.parse(options.body).pageSize,10);assert.equal(options.headers['X-Goog-Api-Key'],'synthetic-test-key');return {ok:true,json:async()=>({places:[place]})};}});assert.equal(calls,2);assert.equal(result.candidates.length,1);assert.equal(result.candidates[0].qualified,true);assert.equal(result.status,'Completed');});
+test('provider failure is actionable, partial results are marked, and secrets never appear',async()=>{let count=0;const result=await searchBusinesses({niche:'Florist',locations:['Dubai, UAE','London, UK']},{apiKey:'not-to-log',now,fetchImpl:async()=>++count===1?{ok:true,json:async()=>({places:[place]})}:{ok:false,status:403}});assert.equal(result.status,'Completed with warnings');assert.equal(result.warnings.length,1);assert.ok(!JSON.stringify(result).includes('not-to-log'));await assert.rejects(searchBusinesses({niche:'Florist',locations:['Dubai, UAE']},{apiKey:'synthetic-key',fetchImpl:async()=>({ok:false,status:429})}),/quota exceeded/);});
+
+test('workspace login accepts trusted Vercel production origins behind a rewritten Host, not arbitrary forwarded hosts',()=>{
+ assert.equal(originAllowed('https://sokan.example','internal.invalid',{VERCEL:'1',VERCEL_PROJECT_PRODUCTION_URL:'sokan.example'}),true);
+ assert.equal(originAllowed('https://attacker.example','internal.invalid',{VERCEL:'1',VERCEL_PROJECT_PRODUCTION_URL:'sokan.example'}),false);
+ assert.equal(originAllowed('https://attacker.example','local.invalid',{}),false);
+ assert.equal(originAllowed('https://sokan.example','ignored',{APP_ORIGIN:'https://sokan.example'}),true);
+ assert.equal(originAllowed('http://sokan.example','ignored',{APP_ORIGIN:'https://sokan.example'}),false);
+});

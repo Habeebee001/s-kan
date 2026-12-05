@@ -1,13 +1,14 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
+import {searchBusinesses,validateBrief,providerReady} from './research-provider.js';
 import { identity, writeGuard, authRoutes, workspace, validEmail } from './auth.js';
 export const app=express();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 app.disable('x-powered-by');
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');next();});
 app.use(express.json({limit:'100kb'}));app.use(identity);app.use('/api',writeGuard);authRoutes(app);
-app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:false,liveSending:false});}));
+app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:providerReady(),liveSending:false});}));
 app.get('/api/admin/summary',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in required'});
  if(req.user.role!=='superadmin')return res.status(403).json({error:'Superadmin access required'});
@@ -15,6 +16,28 @@ app.get('/api/admin/summary',wrap(async(req,res)=>{
  res.json({users:await count('SELECT COUNT(*) AS count FROM users'),workspaces:await count("SELECT COUNT(*) AS count FROM workspaces WHERE id!='demo'"),claims:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live'"),suppressedIdentities:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live' AND suppressed=1"),recentEvents:await db.prepare('SELECT event,created_at FROM security_audit ORDER BY created_at DESC LIMIT 15').all()});
 }));
 app.get('/api/state',workspace,wrap(async(req,res)=>res.json(await publicState(req.workspaceId,req.user))));
+app.get('/api/research/status',workspace,(req,res)=>res.json({configured:providerReady(),provider:'Google Places (New)',maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false}));
+app.post('/api/research/run',workspace,wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});
+ const brief=validateBrief(req.body);
+ if(!providerReady())return res.status(503).json({error:'Connect Google Places first. Add GOOGLE_PLACES_API_KEY in Vercel as Sensitive and redeploy. No provider requests were made.'});
+ const id=randomUUID(),createdAt=new Date().toISOString(),today=createdAt.slice(0,10);
+ await transaction(async()=>{
+  const state=await getState(req.workspaceId);const runs=state.researchRuns||[];
+  if(runs.some(r=>r.status==='Running'&&Date.now()-Date.parse(r.createdAt)<90000))throw Object.assign(Error('A research run is already in progress. Wait before starting another.'),{status:409});
+  if(runs.filter(r=>r.createdAt.slice(0,10)===today).length>=5)throw Object.assign(Error('Daily workspace research limit reached (5 runs).'),{status:429});
+  const budget=await db.prepare('SELECT count FROM research_budget WHERE day=?').get(today);
+  if(Number(budget?.count||0)>=25)throw Object.assign(Error('Platform daily research safety limit reached.'),{status:429});
+  await db.prepare('INSERT INTO research_budget VALUES (?,1) ON CONFLICT(day) DO UPDATE SET count=research_budget.count+1').run(today);
+  state.researchRuns=[{id,...brief,createdAt,status:'Running',candidates:[],warnings:[]},...runs].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);await saveState(req.workspaceId,state);
+ });
+ let result;
+ try{result=await searchBusinesses(brief);}catch(error){
+  await transaction(async()=>{const state=await getState(req.workspaceId);const run=state.researchRuns.find(r=>r.id===id);if(run){run.status='Failed';run.warnings=[error.message];}await saveState(req.workspaceId,state);});throw error;
+ }
+ await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} businesses checked in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});
+ res.json(await publicState(req.workspaceId,req.user));
+}));
 const text=(s,max=150)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const stages=['New','Qualified','Contacted','Replied','Meeting','Won','Do not contact'];
@@ -32,6 +55,14 @@ app.post('/api/action',workspace,async(req,res,next)=>{
   lead.status=p.status;log(`${lead.name} moved to ${p.status}.${p.status==='Do not contact'?' Global suppression recorded.':''}`);
  }
  else if(type==='claim') {const lead=findLead(p.id);if(lead.status==='Do not contact')fail('Contact is suppressed',409);await claim(req.workspaceId,lead);log(`Outreach reserved for ${lead.name}. No message sent.`);}
+ else if(type==='research-import'){
+  const run=state.researchRuns?.find(r=>r.id===p.runId);const candidate=run?.candidates?.find(c=>c.id===p.candidateId);
+  if(!candidate||Date.now()-Date.parse(run.createdAt)>86400000)fail('Research result expired or not found. Run a fresh search.',404);
+  if(!candidate.qualified)fail('This result needs further research before shortlisting.');
+  const lead={...candidate,id:randomUUID(),initials:candidate.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(),color:'green',flag:'🌐',status:'New'};
+  if(state.leads.some(l=>identities(l).some(k=>identities(lead).includes(k))))fail('This business is already in your workspace',409);
+  state.leads.unshift(lead);log(`${lead.name} shortlisted from a provider search. Website and buyer fit still need verification.`);
+ }
  else if(type==='lead-add'){
   if(!text(p.name)||!text(p.city)||!text(p.category)||!text(p.country,80)||!validEmail(p.email)||!text(p.sourceUrl,2000)||!text(p.reason,2000)||!['Unknown','No website found','Social / directory only','Has website'].includes(p.websiteStatus))fail('Complete business details, public contact, research source, and website status');
   let url;try{url=new URL(p.sourceUrl);if(!['https:','http:'].includes(url.protocol))fail('Use an HTTP(S) research source');}catch{fail('Use an HTTP(S) research source');}
@@ -48,7 +79,7 @@ app.post('/api/action',workspace,async(req,res,next)=>{
   state.jobs.unshift({id:randomUUID(),name:p.name.trim(),location:p.location.trim(),niche:p.niche.trim(),frequency:p.frequency,time:p.time,timezone:p.timezone,status:'Needs provider'});log(`Scouting brief “${p.name}” saved. Waiting for a discovery provider.`);
  }
  else if(type==='draft'){
-  const lead=findLead(p.leadId);if(lead.status==='Do not contact'||!text(p.body,20000)||!text(p.subject,180))fail('Valid draft and unsuppressed lead required');
+  const lead=findLead(p.leadId);if(!validEmail(lead.email)||lead.status==='Do not contact'||!text(p.body,20000)||!text(p.subject,180))fail('Valid draft and unsuppressed lead required');
   await claim(req.workspaceId,lead);state.drafts.unshift({id:randomUUID(),leadId:lead.id,subject:p.subject.trim(),body:p.body.trim(),createdAt:new Date().toISOString(),status:'Draft'});log(`Outreach draft saved for ${lead.name}. Contact reserved. Nothing sent.`);
  }
  else if(type==='settings'){

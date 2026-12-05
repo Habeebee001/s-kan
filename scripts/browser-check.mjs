@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const dir=mkdtempSync(join(tmpdir(),'sokan-browser-'));
 let browser,server;
 try {
- server=spawn(process.execPath,['server/index.js'],{env:{...process.env,TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
+ server=spawn(process.execPath,['server/index.js'],{env:{...process.env,GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject);});
  // Use the browser package's bundled Linux runtime libraries; no system installs needed.
  await inflate(fileURLToPath(new URL('../node_modules/@sparticuz/chromium/bin/al2023.tar.br',import.meta.url)));
@@ -28,6 +28,23 @@ try {
  await page.getByLabel('PASSWORD',{exact:true}).fill('browser-only-test-password-123');
  await page.getByRole('button',{name:'Create private workspace'}).click();
  await page.getByText('Your workspace is private. Your next opportunity is waiting.').waitFor();
+ assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'),'/favicon.svg');
+ assert.equal((await page.request.get('http://127.0.0.1:3101/favicon.svg')).status(),200);
+ await page.getByRole('button',{name:'Scout businesses',exact:true}).click();
+ await page.getByRole('heading',{name:'Let Sōkan do the searching.'}).waitFor();
+ await page.getByText('Google Places not connected',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),true);
+ await page.setViewportSize({width:1440,height:520});
+ const sidebar=page.locator('.sidebar-scroll');
+ assert.ok(await sidebar.evaluate(el=>el.scrollHeight>el.clientHeight),'Sidebar must scroll at short viewport heights');
+ await page.getByRole('button',{name:'Help & getting started'}).scrollIntoViewIfNeeded();
+ assert.ok(await sidebar.evaluate(el=>el.scrollTop>0),'Lower sidebar controls must be reachable');
+ await sidebar.evaluate(el=>el.scrollTop=0);
+ assert.equal(await sidebar.evaluate(el=>el.scrollTop),0);
+ await page.getByTitle('Open workspace settings').click();
+ await page.getByRole('heading',{name:'Workspace preferences'}).waitFor();
+ await page.setViewportSize({width:1440,height:1050});
+ await page.getByRole('button',{name:'Overview',exact:true}).click();
  await page.getByRole('button',{name:'Add a business',exact:true}).click();
  await page.getByLabel('BUSINESS NAME',{exact:true}).fill('Browser Test Florist');
  await page.getByLabel('CATEGORY',{exact:true}).fill('Florist');
@@ -52,8 +69,18 @@ try {
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('heading',{name:'Good morning, builder.'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile page must not overflow viewport');
+ await page.route('**/api/state',async route=>{
+  if(!route.request().headers().cookie)return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Sign in to access your workspace'})});
+  return route.continue();
+ });
+ await page.reload();
+ await page.getByRole('heading',{name:'Welcome back to Sōkan.'}).waitFor();
+ await page.getByLabel('EMAIL ADDRESS',{exact:true}).fill('browser@agency.example');
+ await page.getByLabel('PASSWORD',{exact:true}).fill('browser-only-test-password-123');
+ await page.getByRole('button',{name:'Sign in',exact:true}).last().click();
+ await page.getByRole('heading',{name:'Good morning, builder.'}).waitFor();
  assert.deepEqual(errors,[],'No browser runtime errors');
- console.log('Browser checks passed: demo, signup, private intake, UUID lead selection, claim, draft, reload persistence, logout, mobile viewport.');
+ console.log('Browser checks passed: demo, signup, private intake, UUID lead selection, claim, draft, reload persistence, logout, mobile viewport, favicon, sidebar scrolling, workspace settings, research setup and full-page login.');
 } finally {
  if(browser)await browser.close();
  if(server)await new Promise(resolve=>{if(server.exitCode!==null)return resolve();server.once('exit',resolve);server.kill();});
