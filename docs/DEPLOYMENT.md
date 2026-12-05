@@ -95,3 +95,23 @@ The credential labeled OpenAI has an apparent provider-prefix mismatch and was n
 The new `/api/integrations/tavily/search` and `/api/integrations/emailable/verify` endpoints require authentication, same-origin JSON, a tenant-owned lead and explicit provider-credit approval. Tavily results remain transient; raw search snippets are discarded. Emailable test keys are explicitly marked simulated and never treated as live deliverability approval. The existing Hunter route shares the verification budget to prevent bypass by switching providers.
 
 The Tavily setup guide was reviewed. Sōkan follows its REST application-integration path rather than installing global CLI/agent tools or changing the development environment. A real provider smoke command is available as an explicit operator action, separate from normal builds and CI. Record its outcome separately from fixture tests; do not infer credential validity from presence in Vercel.
+
+## Provider workflow implementation batch (Groq confirmed)
+
+This batch supersedes the previous storage-only status for Mistral, Nylas and Inngest. See `server/provider-routes.js`, `server/provider-jobs.js`, and `src/provider-workflows.jsx`. Groq and Mistral have separate native REST endpoints and validated suggestion workflows; Firecrawl has a source-page extraction workflow. The old OpenAI adapter remains a legacy, separate integration and never receives the Groq key.
+
+### Activation after credential rotation
+
+1. Rotate the seven provider secrets already stored in production. Set the confirmed Groq credential under **GROQ_API_KEY** as a Sensitive server variable. It was not stored under OpenAI and no OpenAI requests have been made with it. Do not paste rotated secrets into chat or Git.
+2. For Nylas, configure `NYLAS_CLIENT_ID` from the existing application, region (`NYLAS_REGION=us` or `eu`), and registered callback `https://sokan-lac.vercel.app/api/integrations/nylas/callback`. The callback environment variable has been set in production. Register `/api/webhooks/nylas` for message.created, grant.deleted and grant.expired and store the provider-issued `NYLAS_WEBHOOK_SECRET` as Sensitive. A random local secret does not establish a provider subscription. Authorize each mailbox through the app; arbitrary browser-provided grant IDs cannot attach mailboxes.
+3. Sync **https://sokan-lac.vercel.app/api/inngest** in the existing Inngest environment. The SDK uses `INNGEST_SIGNING_KEY` to authenticate callbacks and `INNGEST_EVENT_KEY` to publish events. Check both research-worker and cron-dispatcher registration. The 15-minute cron is registered with Inngest, not Vercel cron. Keys alone do not sync the app.
+4. Redeploy, run operator connection checks, then test real authorized flows: search, extraction, both AI providers, verify an approved address, OAuth, contact-filtered reply sync, a queued research job and signed webhook reception. The CLI metadata smoke command does not replace these workflow checks.
+5. Keep **OUTREACH_SENDING_ENABLED=false** until a controlled send to an address you own has been reviewed and authorized. Then enable it deliberately. There is no background sender.
+
+### Failure and recovery semantics
+
+The database migration adds isolated mailbox mappings, expiring OAuth states, job ledger, delivery-attempt ledger and webhook-event dedupe. Existing data is retained. Running research jobs remain locked if a process dies during provider access; uncertain event publications remain `Dispatch uncertain`. Review provider logs before creating replacement jobs. A send attempt is persisted before network access, and the same draft cannot be retried even after an error. Inspect the actual mailbox before any replacement action. This intentionally sacrifices automatic retry/liveness to prevent repeated sends and repeated provider charges.
+
+The SDK depends on `zod/v3`; the maintained Zod 4 package exports that compatibility path. An npm override selects patched Zod 4 while preserving that path; glob/minimatch overrides address transitive advisories. CI exercises SDK production signature rejection and application startup; audit must remain clean. Review overrides when upgrading the SDK.
+
+No live-provider acceptance, external OAuth connector approval, provider subscription registration or successful Inngest execution is implied by the fixture tests. Legacy saved scouting briefs remain separate from the new executable one-shot research queue. Full repeating autonomous campaigns, evidence-backed active/no-website qualification and backup restore remain distinct work.

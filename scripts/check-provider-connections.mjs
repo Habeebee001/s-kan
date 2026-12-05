@@ -16,6 +16,7 @@ async function metadata(url,key){
 await check('Tavily','TAVILY_API_KEY',()=>searchTavily({query:'Tavily search API documentation'}));
 await check('Firecrawl','FIRECRAWL_API_KEY',()=>extractPublicPage({url:'https://example.com',permissionConfirmed:true}));
 await check('Emailable','EMAILABLE_API_KEY',()=>metadata('https://api.emailable.com/v1/account','EMAILABLE_API_KEY'));
+await check('Groq','GROQ_API_KEY',()=>metadata('https://api.groq.com/openai/v1/models','GROQ_API_KEY'));
 await check('Mistral','MISTRAL_API_KEY',()=>metadata('https://api.mistral.ai/v1/models','MISTRAL_API_KEY'));
 await check('Nylas US API','NYLAS_API_KEY',()=>metadata('https://api.us.nylas.com/v3/grants?limit=1','NYLAS_API_KEY'));
-console.log('SOKAN_CONNECTION_CHECK',JSON.stringify({provider:'Inngest',status:'not_tested_no_worker_implemented'}));
+console.log('SOKAN_CONNECTION_CHECK',JSON.stringify({provider:'Inngest',status:'not_tested_register_signed_endpoint_in_provider_dashboard'}));

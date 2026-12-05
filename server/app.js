@@ -1,4 +1,6 @@
 import express from 'express';
+import {providerRoutes,nylasWebhookRoutes} from './provider-routes.js';
+import {inngestHandler} from './provider-jobs.js';
 import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
@@ -8,6 +10,8 @@ export const app=express();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 app.disable('x-powered-by');
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');next();});
+nylasWebhookRoutes(app);
+app.use('/api/inngest',express.json({limit:'100kb'}),(req,res,next)=>{if(!process.env.INNGEST_SIGNING_KEY)return res.status(503).json({error:'Worker signing is not configured.'});return inngestHandler(req,res,next);});
 app.use(express.json({limit:'100kb'}));app.use(identity);app.use('/api',writeGuard);authRoutes(app);
 app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:openReady(),liveSending:false});}));
 app.get('/api/admin/summary',wrap(async(req,res)=>{
@@ -20,7 +24,7 @@ app.get('/api/state',workspace,wrap(async(req,res)=>res.json(await publicState(r
 // No credentials or provider responses are exposed by this read-only endpoint.
 app.get('/api/integrations',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in to view integration setup.'});
- res.json({integrations:integrationStatus(),liveSending:false,automaticSchedules:false});
+ res.json({integrations:integrationStatus(),sendingEnabled:process.env.OUTREACH_SENDING_ENABLED==='true',liveSending:false,automaticSchedules:false,workerImplemented:true,workerRegistrationVerified:false});
 }));
 app.post(['/api/integrations/hunter/verify','/api/integrations/emailable/verify'],workspace,wrap(async(req,res)=>{
  const provider=req.path.includes('/emailable/')?'emailable':'hunter';const keyName=provider==='emailable'?'EMAILABLE_API_KEY':'HUNTER_API_KEY';
@@ -143,5 +147,6 @@ app.post('/api/action',workspace,async(req,res,next)=>{
  res.json(await publicState(req.workspaceId,req.user));
  }catch(e){next(e);}
 });
+providerRoutes(app);
 app.use('/api',(_,res)=>res.status(404).json({error:'API route not found'}));
 app.use((err,req,res,next)=>{const status=err.status||500;if(status===500)console.error('Request failed:',err.message);res.status(status).json({error:status===500?'An internal error occurred':err.message});});

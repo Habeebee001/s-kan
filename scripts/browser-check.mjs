@@ -37,7 +37,8 @@ try {
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
  await page.getByText('Server-side connection setup',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Hunter',exact:true}).waitFor();
- assert.equal(await page.locator('.integration-card').count(),12);
+ assert.equal(await page.locator('.integration-card').count(),13);
+ for(const name of ['AI drafting · Groq / Mistral','Firecrawl · inspect a sourced page','Nylas · multiple mailboxes','Inngest · scheduled research'])await page.getByRole('heading',{name,exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Verify email',exact:true}).isDisabled(),true);
  await page.setViewportSize({width:1440,height:520});
  const sidebar=page.locator('.sidebar-scroll');

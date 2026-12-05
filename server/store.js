@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS security_audit(id TEXT PRIMARY KEY, actor TEXT, event
 CREATE TABLE IF NOT EXISTS integration_budget(bucket_key TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS research_budget(day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS auth_limits(bucket_key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_connections(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,grant_id TEXT NOT NULL UNIQUE,email TEXT NOT NULL,daily_limit INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS oauth_states(state_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,workspace_id TEXT NOT NULL,expires_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_jobs(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,run_at BIGINT NOT NULL,result TEXT);
+CREATE TABLE IF NOT EXISTS provider_deliveries(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,draft_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(workspace_id,draft_id));
+CREATE TABLE IF NOT EXISTS provider_webhooks(id TEXT PRIMARY KEY,created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS provider_jobs_due_idx ON provider_jobs(status,run_at);
 CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS audit_time_idx ON security_audit(created_at);
 `);
