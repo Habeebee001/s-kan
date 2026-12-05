@@ -1,0 +1,35 @@
+name: Sōkan CI
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sokan_ci
+          POSTGRES_PASSWORD: synthetic_ci_password
+          POSTGRES_DB: sokan_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sokan_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        env:
+          SOKAN_TEST_POSTGRES_URL: postgresql://sokan_ci:synthetic_ci_password@localhost:5432/sokan_ci
+      - run: node scripts/browser-check.mjs
+      - run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,65 @@
+import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
+import { identity, writeGuard, authRoutes, workspace, validEmail } from './auth.js';
+export const app=express();
+const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+app.disable('x-powered-by');
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');next();});
+app.use(express.json({limit:'100kb'}));app.use(identity);app.use('/api',writeGuard);authRoutes(app);
+app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:false,liveSending:false});}));
+app.get('/api/admin/summary',wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in required'});
+ if(req.user.role!=='superadmin')return res.status(403).json({error:'Superadmin access required'});
+ const count=async sql=>Number((await db.prepare(sql).get()).count);
+ res.json({users:await count('SELECT COUNT(*) AS count FROM users'),workspaces:await count("SELECT COUNT(*) AS count FROM workspaces WHERE id!='demo'"),claims:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live'"),suppressedIdentities:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live' AND suppressed=1"),recentEvents:await db.prepare('SELECT event,created_at FROM security_audit ORDER BY created_at DESC LIMIT 15').all()});
+}));
+app.get('/api/state',workspace,wrap(async(req,res)=>res.json(await publicState(req.workspaceId,req.user))));
+const text=(s,max=150)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
+const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+const stages=['New','Qualified','Contacted','Replied','Meeting','Won','Do not contact'];
+app.post('/api/action',workspace,async(req,res,next)=>{
+ try{
+ const {type,payload:p}=req.body||{};
+ if(!text(type,30)||!p||typeof p!=='object'||Array.isArray(p))fail('Valid action and payload required');
+ await transaction(async()=>{
+ const state=await getState(req.workspaceId);const log=text=>state.activity.unshift({text,time:new Date().toISOString()});
+ const findLead=id=>{const l=state.leads.find(l=>l.id===id);if(!l)fail('Lead not found',404);return l;};
+ if(type==='lead-status'){
+  if(!stages.includes(p.status))fail('Invalid status');const lead=findLead(p.id);
+  if(p.status==='Do not contact')await claim(req.workspaceId,lead,true);
+  else if(['Contacted','Replied','Meeting','Won'].includes(p.status))await claim(req.workspaceId,lead);
+  lead.status=p.status;log(`${lead.name} moved to ${p.status}.${p.status==='Do not contact'?' Global suppression recorded.':''}`);
+ }
+ else if(type==='claim') {const lead=findLead(p.id);if(lead.status==='Do not contact')fail('Contact is suppressed',409);await claim(req.workspaceId,lead);log(`Outreach reserved for ${lead.name}. No message sent.`);}
+ else if(type==='lead-add'){
+  if(!text(p.name)||!text(p.city)||!text(p.category)||!text(p.country,80)||!validEmail(p.email)||!text(p.sourceUrl,2000)||!text(p.reason,2000)||!['Unknown','No website found','Social / directory only','Has website'].includes(p.websiteStatus))fail('Complete business details, public contact, research source, and website status');
+  let url;try{url=new URL(p.sourceUrl);if(!['https:','http:'].includes(url.protocol))fail('Use an HTTP(S) research source');}catch{fail('Use an HTTP(S) research source');}
+  if(p.publicContactConfirmed!==true)fail('Confirm this is a public business contact');
+  const flags={UAE:'🇦🇪',USA:'🇺🇸',UK:'🇬🇧',Canada:'🇨🇦',Australia:'🇦🇺'};
+  const lead={id:randomUUID(),name:p.name.trim(),category:p.category.trim(),city:p.city.trim(),country:p.country.trim(),email:p.email.trim().toLowerCase(),sourceUrl:url.href,reason:p.reason.trim(),websiteStatus:p.websiteStatus,initials:p.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(),flag:flags[p.country]||'🌐',color:'green',status:'New',score:0,rating:0,reviews:0,activity:'Not verified',source:'Manual research',createdAt:new Date().toISOString()};
+  if(state.leads.some(l=>identities(l).some(k=>identities(lead).includes(k))))fail('This business or contact is already in your workspace',409);
+  // No contact reservation at intake: availability is checked again atomically when drafting or claiming.
+  state.leads.unshift(lead);log(`${lead.name} added from manual research. Qualification requires review.`);
+ }
+ else if(type==='job'){
+  if(!text(p.name,100)||!text(p.location,100)||!text(p.niche,100)||!['Daily','Weekdays','Once'].includes(p.frequency)||typeof p.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)||!text(p.timezone,80))fail('Complete a valid scouting brief');
+  try{new Intl.DateTimeFormat('en',{timeZone:p.timezone});}catch{fail('Use a valid IANA time zone');}
+  state.jobs.unshift({id:randomUUID(),name:p.name.trim(),location:p.location.trim(),niche:p.niche.trim(),frequency:p.frequency,time:p.time,timezone:p.timezone,status:'Needs provider'});log(`Scouting brief “${p.name}” saved. Waiting for a discovery provider.`);
+ }
+ else if(type==='draft'){
+  const lead=findLead(p.leadId);if(lead.status==='Do not contact'||!text(p.body,20000)||!text(p.subject,180))fail('Valid draft and unsuppressed lead required');
+  await claim(req.workspaceId,lead);state.drafts.unshift({id:randomUUID(),leadId:lead.id,subject:p.subject.trim(),body:p.body.trim(),createdAt:new Date().toISOString(),status:'Draft'});log(`Outreach draft saved for ${lead.name}. Contact reserved. Nothing sent.`);
+ }
+ else if(type==='settings'){
+  if(!text(p.name,100)||!Number.isInteger(Number(p.dailyLimit))||Number(p.dailyLimit)<1||Number(p.dailyLimit)>100)fail('Use a workspace name and daily limit between 1 and 100');
+  state.settings={name:p.name.trim(),dailyLimit:Number(p.dailyLimit),approval:true};
+ }
+ else fail('Unknown action');
+ state.activity=state.activity.slice(0,1000);await saveState(req.workspaceId,state);await audit(req.user?.id||'demo',`workspace.${type}`);
+ });
+ res.json(await publicState(req.workspaceId,req.user));
+ }catch(e){next(e);}
+});
+app.use('/api',(_,res)=>res.status(404).json({error:'API route not found'}));
+app.use((err,req,res,next)=>{const status=err.status||500;if(status===500)console.error('Request failed:',err.message);res.status(status).json({error:status===500?'An internal error occurred':err.message});});

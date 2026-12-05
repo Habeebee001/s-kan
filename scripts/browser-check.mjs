@@ -1,0 +1,61 @@
+import {chromium as playwright} from 'playwright-core';
+import chromium,{inflate,setupLambdaEnvironment} from '@sparticuz/chromium';
+import {fileURLToPath} from 'node:url';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const dir=mkdtempSync(join(tmpdir(),'sokan-browser-'));
+let browser,server;
+try {
+ server=spawn(process.execPath,['server/index.js'],{env:{...process.env,DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
+ await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject);});
+ // Use the browser package's bundled Linux runtime libraries; no system installs needed.
+ await inflate(fileURLToPath(new URL('../node_modules/@sparticuz/chromium/bin/al2023.tar.br',import.meta.url)));
+ setupLambdaEnvironment(join(tmpdir(),'al2023','lib'));
+ browser=await playwright.launch({args:chromium.args.filter(arg=>!['--disable-web-security','--allow-running-insecure-content','--disable-site-isolation-trials'].includes(arg)),executablePath:await chromium.executablePath(),headless:true});
+ const page=await browser.newPage({viewport:{width:1440,height:1050}});const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ // Browser check is fully local: do not contact analytics, font CDNs or research sources.
+ await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:3101')?route.continue():route.abort());
+ await page.goto('http://127.0.0.1:3101');
+ await page.getByRole('heading',{name:'Good morning, builder.'}).waitFor();
+ await page.getByRole('button',{name:'Demo · Sign in'}).click();
+ await page.getByRole('button',{name:'Create account',exact:true}).click();
+ await page.getByLabel('YOUR NAME',{exact:true}).fill('Browser Test');
+ await page.getByLabel('EMAIL ADDRESS',{exact:true}).fill('browser@agency.example');
+ await page.getByLabel('PASSWORD',{exact:true}).fill('browser-only-test-password-123');
+ await page.getByRole('button',{name:'Create private workspace'}).click();
+ await page.getByText('Your workspace is private. Your next opportunity is waiting.').waitFor();
+ await page.getByRole('button',{name:'Add a business',exact:true}).click();
+ await page.getByLabel('BUSINESS NAME',{exact:true}).fill('Browser Test Florist');
+ await page.getByLabel('CATEGORY',{exact:true}).fill('Florist');
+ await page.getByLabel('CITY',{exact:true}).fill('Dubai');
+ await page.getByLabel('PUBLIC BUSINESS EMAIL',{exact:true}).fill('hello@browserflorist.example');
+ await page.getByLabel('PUBLIC RESEARCH SOURCE',{exact:true}).fill('https://example.com/florist');
+ await page.getByLabel('OBSERVATIONS & ACTIVITY EVIDENCE',{exact:true}).fill('Fictional business for a local automated browser check. Not verified.');
+ await page.getByRole('checkbox').check();
+ await page.getByRole('button',{name:'Add to my workspace'}).click();
+ await page.getByRole('row').filter({hasText:'Browser Test Florist'}).click();
+ await page.getByRole('button',{name:'Reserve',exact:true}).click();
+ await page.getByText('Claimed by you',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Create a personal outreach draft'}).click();
+ await page.getByRole('button',{name:'Save draft for review'}).click();
+ await page.getByText('A small idea for Browser Test Florist',{exact:true}).waitFor();
+ await page.reload();
+ await page.getByRole('button',{name:'Outreach',exact:true}).click();
+ await page.getByText('A small idea for Browser Test Florist',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await page.getByRole('button',{name:'Demo · Sign in'}).waitFor();
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('heading',{name:'Good morning, builder.'}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile page must not overflow viewport');
+ assert.deepEqual(errors,[],'No browser runtime errors');
+ console.log('Browser checks passed: demo, signup, private intake, UUID lead selection, claim, draft, reload persistence, logout, mobile viewport.');
+} finally {
+ if(browser)await browser.close();
+ if(server)await new Promise(resolve=>{if(server.exitCode!==null)return resolve();server.once('exit',resolve);server.kill();});
+ rmSync(dir,{recursive:true,force:true});
+}

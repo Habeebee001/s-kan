@@ -1,0 +1,31 @@
+{
+  "name": "sokan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server/index.js",
+    "build": "vite build",
+    "start": "NODE_ENV=production node server/index.js",
+    "test": "node --test server/*.test.js",
+    "admin:provision": "node server/provision-admin.js",
+    "test:browser": "npm run build && node scripts/browser-check.mjs",
+    "test:postgres": "node --test server/postgres.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "lucide-react": "^0.468.0",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@sparticuz/chromium": "^158.0.0",
+    "playwright-core": "^1.65.2"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
