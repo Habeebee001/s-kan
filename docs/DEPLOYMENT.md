@@ -6,6 +6,8 @@ Vite builds the frontend into `dist`. `api/index.js` is a Node 22 serverless ent
 
 **Do not use Vercel `/tmp` SQLite for accounts.** The serverless entry refuses to initialize without `DATABASE_URL` or `POSTGRES_URL` and returns an explicit 503 setup response. The frontend presents that response as a database-connection setup screen. This is intentionally not a working login until a database is connected.
 
+The initial deployment is available at https://sokan-lac.vercel.app/ (Vercel-assigned alias). `/api/deployment` reports deployment/configuration status without exposing secrets; it is not a database connectivity check. `/api/health` remains HTTP 503 until the database can initialize successfully.
+
 ## Finish connecting a database
 
 1. Open the Sōkan project in your Zelvani Vercel team.
