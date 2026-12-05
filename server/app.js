@@ -1,4 +1,5 @@
 import express from 'express';
+import {integrationStatus,verifyEmail} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
 import {searchBusinesses,validateBrief,providerReady} from './research-provider.js';
@@ -16,6 +17,35 @@ app.get('/api/admin/summary',wrap(async(req,res)=>{
  res.json({users:await count('SELECT COUNT(*) AS count FROM users'),workspaces:await count("SELECT COUNT(*) AS count FROM workspaces WHERE id!='demo'"),claims:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live'"),suppressedIdentities:await count("SELECT COUNT(*) AS count FROM contact_registry WHERE scope='live' AND suppressed=1"),recentEvents:await db.prepare('SELECT event,created_at FROM security_audit ORDER BY created_at DESC LIMIT 15').all()});
 }));
 app.get('/api/state',workspace,wrap(async(req,res)=>res.json(await publicState(req.workspaceId,req.user))));
+// No credentials or provider responses are exposed by this read-only endpoint.
+app.get('/api/integrations',wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in to view integration setup.'});
+ res.json({integrations:integrationStatus(),liveSending:false,automaticSchedules:false});
+}));
+app.post('/api/integrations/hunter/verify',workspace,wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in required.'});
+ if(req.body?.approveProviderCharge!==true)return res.status(400).json({error:'Explicit provider charge approval is required.'});
+ if(!process.env.HUNTER_API_KEY?.trim())return res.status(503).json({error:'HUNTER_API_KEY is not configured. No provider request was made.'});
+ const day=new Date().toISOString().slice(0,10);let email;
+ await transaction(async()=>{
+  const state=await getState(req.workspaceId);const lead=state.leads.find(l=>l.id===req.body.leadId);
+  if(!lead)throw Object.assign(Error('Lead not found.'),{status:404});
+  if(!validEmail(lead.email))throw Object.assign(Error('This lead has no sourced email to verify.'),{status:400});
+  email=lead.email;
+  for(const [scope,limit] of [[req.workspaceId,10],['platform',50]]){
+   const key=`hunter:${scope}:${day}`;const row=await db.prepare('SELECT count FROM integration_budget WHERE bucket_key=?').get(key);
+   if(Number(row?.count||0)>=limit)throw Object.assign(Error('Daily verification safety limit reached.'),{status:429});
+   await db.prepare('INSERT INTO integration_budget VALUES (?,1) ON CONFLICT(bucket_key) DO UPDATE SET count=integration_budget.count+1').run(key);
+  }
+ });
+ const verification=await verifyEmail(email);
+ await transaction(async()=>{
+  const state=await getState(req.workspaceId);const lead=state.leads.find(l=>l.id===req.body.leadId);
+  if(!lead||lead.email!==email)throw Object.assign(Error('Lead changed while checking. Verification was not saved.'),{status:409});
+  lead.emailVerification=verification;await saveState(req.workspaceId,state);await audit(req.user.id,'integration.email_verified');
+ });
+ res.json({verification,state:await publicState(req.workspaceId,req.user)});
+}));
 app.get('/api/research/status',workspace,(req,res)=>res.json({configured:providerReady(),provider:'Google Places (New)',maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false}));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});

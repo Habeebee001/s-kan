@@ -61,3 +61,17 @@ The first research implementation is a foreground API search over up to three ci
 ## Workspace access diagnostics
 
 The workspace selector in the sidebar now opens account/workspace settings; the navigation list has its own vertical scroll area. Signup creates an ordinary private workspace; no default superadmin password exists. On a first visit choose **Create account**; existing users choose **Sign in**. Server cookies must be allowed. A login response is followed by a session check, and cookie/session confirmation errors are no longer silently treated as success. Origin validation supports trusted Vercel deployment environment hostnames while rejecting arbitrary client-supplied forwarded hosts. Browser checks cover the full-page login gate and a short viewport’s sidebar controls. If a real deployed session still fails, collect the visible error and request HTTP status, not passwords or cookie values.
+
+## Integration adapters and verification workflow (December 2026)
+
+Open **Integrations** after signing in to see required variable names and missing configuration. Status is configuration-only, not an outbound credential probe. `configured_unverified` must not be interpreted as an authenticated, billable provider connection. This endpoint exposes neither key values nor mailbox data.
+
+For the newly wired **Hunter email verification** workflow:
+1. Create a Hunter account, choose an appropriate API plan and review credit costs/data processing terms.
+2. Set `HUNTER_API_KEY` as a Sensitive server environment variable in Vercel (Production; use separate restricted test credentials for Preview).
+3. Redeploy. Choose an existing email-bearing lead in Integrations and approve the provider credit charge.
+4. Inspect the returned normalized status; invalid, unknown, accept-all, disposable, webmail or pending are not automatically marked deliverable. A pending response can be manually checked again later and counts against the request budget.
+
+Foursquare (`FOURSQUARE_API_KEY`), Brave (`BRAVE_SEARCH_API_KEY`), Firecrawl (`FIRECRAWL_API_KEY`), and AI (`OPENAI_API_KEY`, `OPENAI_MODEL`) now have internal server adapters with isolated tests. They are not yet connected into a durable scouting pipeline or user-triggered paid endpoints. Do not activate Google discovery for CRM persistence until its data-rights redesign is complete. Public-page extraction URL screening is defense-in-depth; it is not a replacement for extractor-side DNS/redirect/SSRF protection or site permissions.
+
+Nylas and Inngest are shown as not implemented even if keys are set. No OAuth callback/worker URL has been registered, and no platform account or subscription has been purchased automatically. Database backup/restore is not provided by these integrations. Keep sending off until grant ownership, webhook signatures, consent/compliance, suppression and send reconciliation are implemented and tested.

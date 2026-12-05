@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS contact_registry(scope TEXT NOT NULL, identity TEXT NOT NULL, workspace_id TEXT NOT NULL, suppressed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, PRIMARY KEY(scope,identity));
 CREATE TABLE IF NOT EXISTS security_audit(id TEXT PRIMARY KEY, actor TEXT, event TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS integration_budget(bucket_key TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS research_budget(day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS auth_limits(bucket_key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);

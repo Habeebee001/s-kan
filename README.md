@@ -36,7 +36,7 @@ Production requires login by default. `ENABLE_DEMO=true` explicitly enables the 
 - Atomic global contact claims when reserving, saving drafts, or manually recording outreach stages
 - Global suppression blocks subsequent claims and drafts; changing a local stage does not clear suppression
 - Operator-provisioned superadmin with aggregate platform counts/security events, not access to other users' message bodies
-- 52 API/security/database/research integration tests, a real Chromium browser flow, and GitHub Actions CI
+- 62 API/security/database/research/integration tests, a real Chromium browser flow, and GitHub Actions CI
 
 ## Superadmin setup
 
@@ -89,3 +89,11 @@ Runs persist per workspace, with a 5-run daily workspace cap and 25-run platform
 ## Full scouting API research
 
 See [Scouting API research and connection blueprint](docs/SCOUTING_API_RESEARCH.md) for discovery, website verification, contact enrichment, mailbox/reply integration, autonomous workers, AI, required account configuration and phased acceptance criteria. **Important:** Google Places snapshot/import persistence requires a data-rights redesign before enabling real research; the existing 24-hour snapshot window is not general storage permission. Proposed integrations and environment variables in the blueprint are not yet implemented or connected.
+
+## Integration implementation status
+
+The **Integrations** page now reads an authenticated server-side configuration inventory; credentials are never returned. Server adapters exist for Foursquare search, Brave web search, Firecrawl public-page extraction, Hunter verification and structured AI draft suggestions. Only Hunter is wired to a new end-user workflow in this batch (in addition to the existing Google discovery workflow). The other new adapters have fixture tests but are not yet an end-to-end research pipeline.
+
+Hunter verification uses an existing, tenant-owned lead email, requires explicit charge approval and stores the normalized verification status. Limits are 10 checks/workspace/day and 50/platform/day in UTC, transactionally reserved before calls. Failed/pending attempts consume the safety budget; there are no automatic retries. `valid` is a provider deliverability assessment, not consent, ownership proof or guaranteed delivery. No message is sent.
+
+No provider keys have been configured or live-verified. Nylas OAuth/reply processing, Inngest workers, durable open-data inventory ingestion, and AI draft UI remain unimplemented. Do not add keys expecting those workflows to become complete. Google snapshot/import data rights remain a launch blocker. See [deployment setup](docs/DEPLOYMENT.md).

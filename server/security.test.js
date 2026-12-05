@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 const directory=mkdtempSync(join(tmpdir(),'sokan-security-'));
-const env={...process.env,GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',DATA_DIR:directory,PORT:'3100'};
+const env={...process.env,HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',DATA_DIR:directory,PORT:'3100'};
 const adminEnv={...env,SOKAN_ADMIN_EMAIL:'owner@agency.example',SOKAN_ADMIN_NAME:'Owner',SOKAN_ADMIN_PASSWORD:'unique-test-password-admin'};
 const base='http://127.0.0.1:3100';let server,a,b,admin,leadA,leadB;
 const post=(path,payload,cookie,extra={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sokan-Request':'1',...(cookie?{Cookie:cookie}:{}),...extra},body:JSON.stringify(payload)});

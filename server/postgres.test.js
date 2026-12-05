@@ -7,7 +7,7 @@ const action=(cookie,type,payload)=>post('/api/action',{type,payload},cookie);
 const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie}})).json();
 const research={name:'Postgres Florist',category:'Florist',city:'Dubai',country:'UAE',email:'pg@florist.example',sourceUrl:'https://example.com/florist',websiteStatus:'Unknown',reason:'Synthetic PostgreSQL test fixture.',publicContactConfirmed:true};
 before(async()=>{
- const env={...process.env,GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:process.env.SOKAN_TEST_POSTGRES_URL||'',POSTGRES_URL:'',VERCEL:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',SOKAN_TEST_PGLITE:process.env.SOKAN_TEST_POSTGRES_URL?'false':'true',PORT:'3102'};
+ const env={...process.env,HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:process.env.SOKAN_TEST_POSTGRES_URL||'',POSTGRES_URL:'',VERCEL:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',SOKAN_TEST_PGLITE:process.env.SOKAN_TEST_POSTGRES_URL?'false':'true',PORT:'3102'};
  server=spawn(process.execPath,['server/index.js'],{env,stdio:['ignore','pipe','pipe']});let stderr='';server.stderr.on('data',d=>stderr+=d);
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('PostgreSQL test startup timed out: '+stderr)),30000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(timer);resolve()}});server.on('error',reject);server.on('exit',code=>{clearTimeout(timer);reject(Error(`Server exited ${code}: ${stderr}`))});});
 });
