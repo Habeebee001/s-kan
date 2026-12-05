@@ -36,7 +36,7 @@ Production requires login by default. `ENABLE_DEMO=true` explicitly enables the 
 - Atomic global contact claims when reserving, saving drafts, or manually recording outreach stages
 - Global suppression blocks subsequent claims and drafts; changing a local stage does not clear suppression
 - Operator-provisioned superadmin with aggregate platform counts/security events, not access to other users' message bodies
-- 66 API/security/database/research/integration tests, a real Chromium browser flow, and GitHub Actions CI
+- 70 API/security/database/research/integration tests, a real Chromium browser flow, and GitHub Actions CI
 
 ## Superadmin setup
 
@@ -99,3 +99,11 @@ The **Integrations** page now reads an authenticated server-side configuration i
 Hunter verification uses an existing, tenant-owned lead email, requires explicit charge approval and stores the normalized verification status. Limits are 10 checks/workspace/day and 50/platform/day in UTC, transactionally reserved before calls. Failed/pending attempts consume the safety budget; there are no automatic retries. `valid` is a provider deliverability assessment, not consent, ownership proof or guaranteed delivery. No message is sent.
 
 No provider keys have been configured or live-verified. Nylas OAuth/reply processing, Inngest workers, durable open-data inventory ingestion, and AI draft UI remain unimplemented. Do not add keys expecting those workflows to become complete. Google snapshot/import data rights block that provider only; the default OSM path preserves its own licence/attribution. See [deployment setup](docs/DEPLOYMENT.md).
+
+## Tavily and Emailable workflows
+
+The Integrations page now supports **Tavily website-search evidence** and **Emailable email verification**. Both use server-only Bearer credentials (`TAVILY_API_KEY`, `EMAILABLE_API_KEY`). Search uses basic depth, max five results, no generated answer/raw content and no automatic retries. Search queries are derived from a tenant-owned CRM lead, not arbitrary client queries. Results stay transient in the current browser view and are not saved as CRM facts or proof of website absence. Search caps: 5/workspace/day, 25/platform/day (UTC).
+
+Emailable is the default verifier; Hunter remains a legacy option. Both share one persisted 10/workspace/day and 50/platform/day verification budget. Verification requires a sourced lead email and explicit credit approval. Emailable risky/unknown/incomplete/simulated responses never authorize deliverability; conservative checks also require negative accept-all, disposable, full-mailbox and no-reply flags. Verification does not prove contact ownership or consent. This workflow does not send email.
+
+Optional operator-only connection smoke command: `node scripts/check-provider-connections.mjs` in an environment with the relevant secrets. It can consume **one Tavily search and one Firecrawl page extraction** and logs only provider status, never keys, results, account identities or mailbox contents. It does not publish Inngest events, generate AI text or send email. It is not part of CI or the normal build.

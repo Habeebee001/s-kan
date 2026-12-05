@@ -85,3 +85,13 @@ Only foreground, authenticated category/market searches are enabled: fixed city 
 The UI explicitly labels activity/website absence as unverified, preserves OpenStreetMap attribution and ODbL links, and imports only server-owned OSM candidates with no website tag and a returned contact path as **New / needs review**, not Qualified. CSV includes provenance, attribution and licence. Review ODbL obligations before distributing large combined datasets. This is an initial discovery mode, not equivalent to Eagle Scout's advertised enrichment or active-business qualification. Scheduled/background public queries are not enabled.
 
 Google snapshot imports are blocked. Existing stored records are not automatically purged; audit prior Google data before distribution. New OSM imports retain their provider identity prefix to avoid collisions with other sources.
+
+## Tavily / Emailable credential batch
+
+Production Sensitive variable storage now covers Tavily, Emailable, Firecrawl, Mistral, Nylas and both Inngest keys. These were explicitly supplied for connection setup. No secret values are in repository files or test fixtures; rotate chat-exposed values directly in the provider dashboards and Vercel. Preview does not receive these new production credentials.
+
+The credential labeled OpenAI has an apparent provider-prefix mismatch and was neither stored as OpenAI nor sent to any provider. Confirm its issuer through the provider dashboard; do not paste it again. Mistral storage and a metadata smoke check do not implement an AI inference adapter. Nylas grant-list authentication does not implement mailbox OAuth, callbacks or reply processing. Inngest keys do not create or register a worker.
+
+The new `/api/integrations/tavily/search` and `/api/integrations/emailable/verify` endpoints require authentication, same-origin JSON, a tenant-owned lead and explicit provider-credit approval. Tavily results remain transient; raw search snippets are discarded. Emailable test keys are explicitly marked simulated and never treated as live deliverability approval. The existing Hunter route shares the verification budget to prevent bypass by switching providers.
+
+The Tavily setup guide was reviewed. Sōkan follows its REST application-integration path rather than installing global CLI/agent tools or changing the development environment. A real provider smoke command is available as an explicit operator action, separate from normal builds and CI. Record its outcome separately from fixture tests; do not infer credential validity from presence in Vercel.

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const dir=mkdtempSync(join(tmpdir(),'sokan-browser-'));
 let browser,server;
 try {
- server=spawn(process.execPath,['server/index.js'],{env:{...process.env,HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
+ server=spawn(process.execPath,['server/index.js'],{env:{...process.env,TAVILY_API_KEY:'',EMAILABLE_API_KEY:'',HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject);});
  // Use the browser package's bundled Linux runtime libraries; no system installs needed.
  await inflate(fileURLToPath(new URL('../node_modules/@sparticuz/chromium/bin/al2023.tar.br',import.meta.url)));
@@ -37,7 +37,7 @@ try {
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
  await page.getByText('Server-side connection setup',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Hunter',exact:true}).waitFor();
- assert.equal(await page.locator('.integration-card').count(),9);
+ assert.equal(await page.locator('.integration-card').count(),12);
  assert.equal(await page.getByRole('button',{name:'Verify email',exact:true}).isDisabled(),true);
  await page.setViewportSize({width:1440,height:520});
  const sidebar=page.locator('.sidebar-scroll');

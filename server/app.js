@@ -1,5 +1,5 @@
 import express from 'express';
-import {integrationStatus,verifyEmail} from './integrations.js';
+import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
 import {discoverOpenBusinesses,validateOpenBrief,openReady,markets,categories} from './open-discovery.js';
@@ -22,10 +22,11 @@ app.get('/api/integrations',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in to view integration setup.'});
  res.json({integrations:integrationStatus(),liveSending:false,automaticSchedules:false});
 }));
-app.post('/api/integrations/hunter/verify',workspace,wrap(async(req,res)=>{
+app.post(['/api/integrations/hunter/verify','/api/integrations/emailable/verify'],workspace,wrap(async(req,res)=>{
+ const provider=req.path.includes('/emailable/')?'emailable':'hunter';const keyName=provider==='emailable'?'EMAILABLE_API_KEY':'HUNTER_API_KEY';
  if(!req.user)return res.status(401).json({error:'Sign in required.'});
  if(req.body?.approveProviderCharge!==true)return res.status(400).json({error:'Explicit provider charge approval is required.'});
- if(!process.env.HUNTER_API_KEY?.trim())return res.status(503).json({error:'HUNTER_API_KEY is not configured. No provider request was made.'});
+ if(!process.env[keyName]?.trim())return res.status(503).json({error:`${keyName} is not configured. No provider request was made.`});
  const day=new Date().toISOString().slice(0,10);let email;
  await transaction(async()=>{
   const state=await getState(req.workspaceId);const lead=state.leads.find(l=>l.id===req.body.leadId);
@@ -33,18 +34,37 @@ app.post('/api/integrations/hunter/verify',workspace,wrap(async(req,res)=>{
   if(!validEmail(lead.email))throw Object.assign(Error('This lead has no sourced email to verify.'),{status:400});
   email=lead.email;
   for(const [scope,limit] of [[req.workspaceId,10],['platform',50]]){
-   const key=`hunter:${scope}:${day}`;const row=await db.prepare('SELECT count FROM integration_budget WHERE bucket_key=?').get(key);
+   const key=`email-verification:${scope}:${day}`;const row=await db.prepare('SELECT count FROM integration_budget WHERE bucket_key=?').get(key);
    if(Number(row?.count||0)>=limit)throw Object.assign(Error('Daily verification safety limit reached.'),{status:429});
    await db.prepare('INSERT INTO integration_budget VALUES (?,1) ON CONFLICT(bucket_key) DO UPDATE SET count=integration_budget.count+1').run(key);
   }
  });
- const verification=await verifyEmail(email);
+ const verification=await (provider==='emailable'?verifyEmailable(email):verifyEmail(email));
  await transaction(async()=>{
   const state=await getState(req.workspaceId);const lead=state.leads.find(l=>l.id===req.body.leadId);
   if(!lead||lead.email!==email)throw Object.assign(Error('Lead changed while checking. Verification was not saved.'),{status:409});
   lead.emailVerification=verification;await saveState(req.workspaceId,state);await audit(req.user.id,'integration.email_verified');
  });
  res.json({verification,state:await publicState(req.workspaceId,req.user)});
+}));
+app.post('/api/integrations/tavily/search',workspace,wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in required.'});
+ if(req.body?.approveProviderCharge!==true)return res.status(400).json({error:'Explicit search credit approval is required.'});
+ if(!process.env.TAVILY_API_KEY?.trim())return res.status(503).json({error:'TAVILY_API_KEY is not configured. No provider request was made.'});
+ let query,businessName;const day=new Date().toISOString().slice(0,10);
+ await transaction(async()=>{
+  const state=await getState(req.workspaceId);const lead=state.leads.find(l=>l.id===req.body.leadId);
+  if(!lead)throw Object.assign(Error('Lead not found.'),{status:404});
+  businessName=lead.name;query=[lead.name,lead.city,lead.country,'official website',lead.phone||''].join(' ').slice(0,300);
+  for(const [scope,limit] of [[req.workspaceId,5],['platform',25]]){
+   const key=`tavily:${scope}:${day}`;const row=await db.prepare('SELECT count FROM integration_budget WHERE bucket_key=?').get(key);
+   if(Number(row?.count||0)>=limit)throw Object.assign(Error('Daily web-search safety limit reached.'),{status:429});
+   await db.prepare('INSERT INTO integration_budget VALUES (?,1) ON CONFLICT(bucket_key) DO UPDATE SET count=integration_budget.count+1').run(key);
+  }
+ });
+ const result=await searchTavily({query});
+ // Search result content is intentionally not stored in CRM, audit or run history.
+ res.json({...result,businessName});
 }));
 app.get('/api/research/status',workspace,(req,res)=>res.json({configured:openReady(),provider:'OpenStreetMap / Overpass',markets:Object.keys(markets),categories:Object.keys(categories),maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false,requiresKey:false}));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{

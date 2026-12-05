@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {integrationStatus,searchWeb,searchFoursquare,extractPublicPage,verifyEmail,suggestDraft,safePublicUrl} from './integrations.js';
+import {integrationStatus,searchWeb,searchFoursquare,extractPublicPage,verifyEmail,suggestDraft,safePublicUrl,searchTavily,verifyEmailable} from './integrations.js';
 const ok=data=>({ok:true,status:200,json:async()=>data});
 test('integration readiness never exposes secrets or pretends a key is a working connection',()=>{
  const state=integrationStatus({HUNTER_API_KEY:'sentinel-secret',NYLAS_API_KEY:'other-secret'});
@@ -44,4 +44,18 @@ test('AI suggestions disable response storage and reject invented evidence, refu
  const draft={subject:'An idea',body:'A brief suggestion.',sourceIds:['source-1']};
  const result=await suggestDraft(input,{env,fetchImpl:async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(JSON.parse(opts.body).store,false);return ok(response(draft));}});assert.match(result.status,/human review/);
  for(const data of [response({...draft,sourceIds:['invented']}),{status:'incomplete'},{output:[{content:[{type:'refusal'}]}]}])await assert.rejects(suggestDraft(input,{env,fetchImpl:async()=>ok(data)}),/Nothing saved or sent/);
+});
+
+test('Tavily uses explicit basic search, excludes generated answers/raw content and filters unsafe URLs',async()=>{
+ const r=await searchTavily({query:'Synthetic business London'},{env:{TAVILY_API_KEY:'sentinel'},fetchImpl:async(url,o)=>{assert.equal(url,'https://api.tavily.com/search');assert.equal(o.headers.Authorization,'Bearer sentinel');assert.ok(!url.includes('sentinel'));const body=JSON.parse(o.body);assert.equal(body.search_depth,'basic');assert.equal(body.auto_parameters,false);assert.equal(body.include_answer,false);assert.equal(body.include_raw_content,false);assert.equal(body.max_results,5);return ok({results:[{title:'A match',url:'https://business.com'},{title:'unsafe',url:'javascript:alert(1)'}]});}});
+ assert.equal(r.results.length,1);assert.equal(r.transient,true);
+ await assert.rejects(searchTavily({query:'business'},{env:{}}),/not configured/);
+});
+test('Emailable keeps secrets out of URLs and fails closed on risky, incomplete or simulated verification',async()=>{
+ const flags={accept_all:false,disposable:false,mailbox_full:false,no_reply:false};
+ const check=(data,key='sentinel')=>verifyEmailable('public@business.example',{env:{EMAILABLE_API_KEY:key},fetchImpl:async(url,o)=>{assert.equal(new URL(url).origin,'https://api.emailable.com');assert.ok(!url.includes(key));assert.equal(o.headers.Authorization,`Bearer ${key}`);return ok(data);}});
+ assert.equal((await check({state:'deliverable',...flags})).deliverable,true);
+ for(const data of [{state:'deliverable'},{state:'risky',...flags},{state:'unknown',...flags},{state:'undeliverable',...flags},{state:'deliverable',...flags,accept_all:true},{state:'deliverable',...flags,disposable:true},{state:'deliverable',...flags,mailbox_full:true},{state:'deliverable',...flags,no_reply:true}])assert.equal((await check(data)).deliverable,false);
+ const simulated=await check({state:'deliverable',...flags},'test_synthetic');assert.equal(simulated.simulated,true);assert.equal(simulated.deliverable,false);
+ await assert.rejects(verifyEmailable('public@business.example',{env:{}}),/not configured/);
 });

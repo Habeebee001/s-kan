@@ -2,6 +2,8 @@
 // There is no application environment flag or HTTP route that enables this fixture.
 const original=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{
+ if(String(url)==='https://api.tavily.com/search')return new Response(JSON.stringify({results:[{title:'Synthetic website evidence',url:'https://business.com'}]}),{status:200,headers:{'content-type':'application/json'}});
+ if(String(url).startsWith('https://api.emailable.com/v1/verify?'))return new Response(JSON.stringify({state:'deliverable',accept_all:false,disposable:false,mailbox_full:false,no_reply:false}),{status:200,headers:{'content-type':'application/json'}});
  if(String(url).startsWith('https://api.hunter.io/v2/email-verifier?'))return new Response(JSON.stringify({data:{status:'valid'}}),{status:200,headers:{'content-type':'application/json'}});
  if(String(url)==='https://overpass-api.de/api/interpreter'){
   const query=new URLSearchParams(options.body).get('data');

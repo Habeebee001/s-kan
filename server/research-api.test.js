@@ -7,7 +7,7 @@ import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'sokan-research-'));const base='http://127.0.0.1:3105';let server,a,b,run,candidate;
 const post=(path,payload,cookie)=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json','x-sokan-request':'1',...(cookie?{cookie}:{})},body:JSON.stringify(payload)});
 const action=(type,payload,cookie=a)=>post('/api/action',{type,payload},cookie);
-before(async()=>{server=spawn(process.execPath,['--import','./server/fixtures/research-fetch.mjs','server/index.js'],{env:{...process.env,DATABASE_URL:'',POSTGRES_URL:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',SOKAN_TEST_PGLITE:'false',HUNTER_API_KEY:'synthetic-never-real',GOOGLE_PLACES_API_KEY:'synthetic-never-real',VERCEL:'',APP_ORIGIN:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',NODE_ENV:'production',ENABLE_DEMO:'false',DATA_DIR:dir,PORT:'3105'},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject)});
+before(async()=>{server=spawn(process.execPath,['--import','./server/fixtures/research-fetch.mjs','server/index.js'],{env:{...process.env,DATABASE_URL:'',POSTGRES_URL:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',SOKAN_TEST_PGLITE:'false',EMAILABLE_API_KEY:'synthetic-never-real',TAVILY_API_KEY:'synthetic-never-real',HUNTER_API_KEY:'synthetic-never-real',GOOGLE_PLACES_API_KEY:'synthetic-never-real',VERCEL:'',APP_ORIGIN:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',NODE_ENV:'production',ENABLE_DEMO:'false',DATA_DIR:dir,PORT:'3105'},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject)});
  async function signup(name){const r=await post('/api/auth/register',{name,email:`${name}@agency.example`,password:'research-test-password-123'});assert.equal(r.status,201);return r.headers.get('set-cookie').split(';')[0];}a=await signup('research-a');b=await signup('research-b');});
 after(async()=>{if(server&&server.exitCode===null)await new Promise(r=>{server.once('exit',r);server.kill()});rmSync(dir,{recursive:true,force:true});});
 test('research endpoint requires authentication even when provider is configured',async()=>{assert.equal((await post('/api/research/run',{niche:'Florists',locations:['Dubai, UAE']})).status,401);});
@@ -31,4 +31,23 @@ test('email verification uses tenant-owned sourced emails, requires charge appro
  for(let i=0;i<10;i++){const r=await post('/api/integrations/hunter/verify',payload,a);assert.equal(r.status,200);const data=await r.json();assert.equal(data.verification.status,'valid');assert.equal(data.state.leads.find(l=>l.id===lead.id).emailVerification.status,'valid');}
  assert.equal((await post('/api/integrations/hunter/verify',payload,a)).status,429);
  const other=await(await fetch(base+'/api/state',{headers:{cookie:b}})).json();assert.equal(other.leads.length,0);
+});
+
+test('Tavily checks only owned leads, requires approval, stays transient and caps requests',async()=>{
+ const payload={leadId:candidate.id,approveProviderCharge:true};
+ assert.equal((await post('/api/integrations/tavily/search',payload)).status,401);
+ assert.equal((await post('/api/integrations/tavily/search',{},a)).status,400);
+ const state=await(await fetch(base+'/api/state',{headers:{cookie:a}})).json();const lead=state.leads[0];
+ assert.equal((await post('/api/integrations/tavily/search',{...payload,leadId:lead.id},b)).status,404);
+ for(let i=0;i<5;i++){const r=await post('/api/integrations/tavily/search',{...payload,leadId:lead.id,query:'client-injected-query'},a);assert.equal(r.status,200);const data=await r.json();assert.equal(data.provider,'Tavily');assert.equal(data.transient,true);assert.equal(data.results.length,1);}
+ assert.equal((await post('/api/integrations/tavily/search',{...payload,leadId:lead.id},a)).status,429);
+ const saved=await(await fetch(base+'/api/state',{headers:{cookie:a}})).text();assert.ok(!saved.includes('Synthetic website evidence'));assert.ok(!saved.includes('business.com'));
+});
+test('Emailable verifies sourced email and shares the verifier safety budget',async()=>{
+ const intake=await action('lead-add',{name:'Emailable Test',city:'London',country:'UK',category:'Florist',email:'hello@emailable-test.example',sourceUrl:'https://example.com/contact',reason:'Synthetic public contact fixture',websiteStatus:'Unknown',publicContactConfirmed:true},b);
+ assert.equal(intake.status,200);const lead=(await intake.json()).leads[0];
+ assert.equal((await post('/api/integrations/emailable/verify',{leadId:lead.id},b)).status,400);
+ assert.equal((await post('/api/integrations/emailable/verify',{leadId:lead.id,approveProviderCharge:true},a)).status,404);
+ const r=await post('/api/integrations/emailable/verify',{leadId:lead.id,approveProviderCharge:true},b);assert.equal(r.status,200);const data=await r.json();assert.equal(data.verification.provider,'Emailable');assert.equal(data.verification.deliverable,true);assert.equal(data.state.leads[0].emailVerification.simulated,false);
+ const state=await(await fetch(base+'/api/state',{headers:{cookie:a}})).json();assert.equal((await post('/api/integrations/emailable/verify',{leadId:state.leads[0].id,approveProviderCharge:true},a)).status,429);
 });

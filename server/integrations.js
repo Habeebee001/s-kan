@@ -3,6 +3,9 @@ export const integrationDefinitions = [
  {id:'osm',name:'OpenStreetMap discovery',purpose:'Bounded key-free business searches',keys:[],adapter:true,workflow:true,blockers:['Public service availability varies. Activity and website absence are not verified. ODbL attribution/share-alike requirements apply.']},
  {id:'google',name:'Google Places',purpose:'Interactive business discovery',keys:['GOOGLE_PLACES_API_KEY'],adapter:true,workflow:false,blockers:['Live research now uses OpenStreetMap. Google snapshot/import workflow is disconnected pending data-rights redesign.']},
  {id:'foursquare',name:'Foursquare Places',purpose:'Alternative business lookup',keys:['FOURSQUARE_API_KEY'],adapter:true,workflow:false,blockers:['Hosted API data rights must be reviewed separately from OS Places open data.','Durable inventory ingestion is not implemented.']},
+ {id:'tavily',name:'Tavily',purpose:'Independent website-search evidence',keys:['TAVILY_API_KEY'],adapter:true,workflow:true,blockers:['Search matches need identity review. Empty search results never prove website absence. Results are transient.']},
+ {id:'emailable',name:'Emailable',purpose:'Email deliverability verification',keys:['EMAILABLE_API_KEY'],adapter:true,workflow:true,blockers:['Requires an already sourced email. Verification does not establish consent or ownership.']},
+ {id:'mistral',name:'Mistral AI',purpose:'Optional AI drafting provider',keys:['MISTRAL_API_KEY'],adapter:false,workflow:false,blockers:['Credential storage only: provider adapter and draft workflow are not yet implemented.']},
  {id:'brave',name:'Brave Search',purpose:'Independent website discovery',keys:['BRAVE_SEARCH_API_KEY'],adapter:true,workflow:false,blockers:['Persistent search evidence requires suitable storage rights.']},
  {id:'firecrawl',name:'Firecrawl',purpose:'Permitted public-page extraction',keys:['FIRECRAWL_API_KEY'],adapter:true,workflow:false,blockers:['Target-site permission and content rights still apply.']},
  {id:'hunter',name:'Hunter',purpose:'Email deliverability verification',keys:['HUNTER_API_KEY'],adapter:true,workflow:true,blockers:['Verification does not establish consent or business ownership.']},
@@ -65,4 +68,22 @@ export async function suggestDraft({businessName,evidence},{env=process.env,fetc
  let draft;try{const content=(data.output||[]).flatMap(o=>o.content||[]);if(content.some(c=>c.type==='refusal'))throw Error();draft=JSON.parse(content.filter(c=>c.type==='output_text').map(c=>c.text).join(''));}catch{throw fail('AI returned no usable draft. Nothing saved or sent.',502);}
  if(typeof draft.subject!=='string'||!draft.subject.trim()||draft.subject.length>180||typeof draft.body!=='string'||!draft.body.trim()||draft.body.length>6000||!Array.isArray(draft.sourceIds)||!draft.sourceIds.length||draft.sourceIds.some(id=>!evidence.some(e=>e.id===id)))throw fail('AI draft failed evidence validation. Nothing saved or sent.',502);
  return {...draft,status:'Suggestion — human review required'};
+}
+
+// App REST integration; no globally installed CLI or agent configuration needed.
+export async function searchTavily({query},{env=process.env,fetchImpl=fetch}={}){
+ const key=required(env.TAVILY_API_KEY,'TAVILY_API_KEY');
+ const {data}=await request('https://api.tavily.com/search',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify({query:bounded(query,'query',300),search_depth:'basic',auto_parameters:false,max_results:5,include_answer:false,include_raw_content:false,include_images:false})},fetchImpl);
+ if(!Array.isArray(data.results))throw fail('Search provider returned an invalid response.',502);
+ return {provider:'Tavily',results:data.results.slice(0,5).filter(r=>safePublicUrl(r.url)).map(r=>({title:String(r.title||'').slice(0,300),url:r.url})),transient:true,assessment:'Review identity matches. No search result is proof of website absence or business activity.'};
+}
+export async function verifyEmailable(email,{env=process.env,fetchImpl=fetch}={}){
+ const key=required(env.EMAILABLE_API_KEY,'EMAILABLE_API_KEY');
+ if(typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail('A valid sourced email is required.');
+ const url=new URL('https://api.emailable.com/v1/verify');url.search=new URLSearchParams({email,smtp:'true',accept_all:'true',timeout:'5'});
+ const {data,status}=await request(url.href,{headers:{Accept:'application/json',Authorization:`Bearer ${key}`}},fetchImpl);
+ const states={deliverable:'valid',undeliverable:'invalid',risky:'risky',unknown:'unknown'};
+ const result=status===202?'pending':states[data.state]||'unknown';
+ const simulated=key.startsWith('test_');
+ return {provider:'Emailable',status:result,deliverable:!simulated&&result==='valid'&&data.accept_all===false&&data.disposable===false&&data.mailbox_full===false&&data.no_reply===false,simulated,checkedAt:new Date().toISOString()};
 }
