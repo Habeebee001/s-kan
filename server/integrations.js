@@ -1,6 +1,7 @@
 // Credentials stay on the server. Configuration never implies a verified connection.
 export const integrationDefinitions = [
- {id:'google',name:'Google Places',purpose:'Interactive business discovery',keys:['GOOGLE_PLACES_API_KEY'],adapter:true,workflow:true,blockers:['Resolve permitted storage, CRM import and attribution before live use.']},
+ {id:'osm',name:'OpenStreetMap discovery',purpose:'Bounded key-free business searches',keys:[],adapter:true,workflow:true,blockers:['Public service availability varies. Activity and website absence are not verified. ODbL attribution/share-alike requirements apply.']},
+ {id:'google',name:'Google Places',purpose:'Interactive business discovery',keys:['GOOGLE_PLACES_API_KEY'],adapter:true,workflow:false,blockers:['Live research now uses OpenStreetMap. Google snapshot/import workflow is disconnected pending data-rights redesign.']},
  {id:'foursquare',name:'Foursquare Places',purpose:'Alternative business lookup',keys:['FOURSQUARE_API_KEY'],adapter:true,workflow:false,blockers:['Hosted API data rights must be reviewed separately from OS Places open data.','Durable inventory ingestion is not implemented.']},
  {id:'brave',name:'Brave Search',purpose:'Independent website discovery',keys:['BRAVE_SEARCH_API_KEY'],adapter:true,workflow:false,blockers:['Persistent search evidence requires suitable storage rights.']},
  {id:'firecrawl',name:'Firecrawl',purpose:'Permitted public-page extraction',keys:['FIRECRAWL_API_KEY'],adapter:true,workflow:false,blockers:['Target-site permission and content rights still apply.']},
@@ -11,7 +12,7 @@ export const integrationDefinitions = [
 ];
 export function integrationStatus(env=process.env){return integrationDefinitions.map(d=>{
  const missing=d.keys.filter(k=>!env[k]?.trim());
- return {id:d.id,name:d.name,purpose:d.purpose,adapterImplemented:d.adapter,workflowImplemented:d.workflow,state:!d.adapter?'not_implemented':missing.length?'missing_configuration':'configured_unverified',requiredVariables:d.keys,missingVariables:missing,blockers:d.blockers};
+ return {id:d.id,name:d.name,purpose:d.purpose,adapterImplemented:d.adapter,workflowImplemented:d.workflow,state:d.id==='osm'?(env.OPEN_DISCOVERY_ENABLED==='false'?'disabled':'available_unverified'):!d.adapter?'not_implemented':missing.length?'missing_configuration':'configured_unverified',requiredVariables:d.keys,missingVariables:missing,blockers:d.blockers};
 });}
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 function required(value,name){if(typeof value!=='string'||!value.trim())throw fail(`${name} is not configured. No provider request was made.`,503);return value.trim();}

@@ -61,3 +61,9 @@ Turso/libSQL is now an alternative hosted adapter with primary write transaction
 ## Research/navigation update
 
 Added favicon, independently scrollable sidebar, functional workspace-settings selector, explicit signup/cookie confirmation, trusted Vercel-origin handling, and dedicated research workspace. A bounded Google Places (New) search adapter now supports multiple cities, recent-review/activity qualification, provider-source evidence, per-workspace run history, shortlisting and CRM import. Provider setup is still required; no live Google account has been used. Tests use isolated server fixtures, never fabricated results in the deployed product. Foreground search is not scheduled/background scouting, and Places does not supply emails. Data-retention/Google attribution requirements need owner review before real usage.
+
+## Reference alignment and immediately usable discovery
+
+Revisited the public Eagle Scout reference. Its advertised flow is niche/city → Maps extraction → website/contact enrichment → qualification → Telegram/CSV, plus seasonal suggestions. The public site does not expose its source code, service credentials or private integration API. No access-code bypass, private data access or copied credentials is attempted.
+
+Sōkan now supplies a key-free interactive discovery alternative with 14 supported categories and 16 supported markets, server-owned unverified candidate imports, persisted history and attributed CSV export. It is deliberately not presented as feature parity: active-business confirmation, broad website verification, enrichment for missing contacts, Telegram delivery, seasonal intelligence, autonomous schedules and mailbox/reply handling remain unfinished. Existing paid-provider adapters still need real credentials plus workflow implementation. This work removes the paid-key prerequisite from initial research without fabricating credentials or evidence.

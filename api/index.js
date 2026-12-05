@@ -6,7 +6,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method==='GET'&&new URL(req.url,'https://sokan.invalid').pathname==='/api/deployment'){
-  return res.status(200).json({service:'sokan',deployed:true,databaseConfigured:config.configured,databaseProvider:config.provider,configurationIssue:config.configured?null:config.code,liveDiscovery:false,liveSending:false});
+  return res.status(200).json({service:'sokan',deployed:true,databaseConfigured:config.configured,databaseProvider:config.provider,configurationIssue:config.configured?null:config.code,liveDiscovery:process.env.OPEN_DISCOVERY_ENABLED!=='false',liveSending:false});
  }
  if(!config.configured){
   return res.status(503).json({code:config.code,error:config.message});

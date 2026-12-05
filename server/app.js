@@ -2,14 +2,14 @@ import express from 'express';
 import {integrationStatus,verifyEmail} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
-import {searchBusinesses,validateBrief,providerReady} from './research-provider.js';
+import {discoverOpenBusinesses,validateOpenBrief,openReady,markets,categories} from './open-discovery.js';
 import { identity, writeGuard, authRoutes, workspace, validEmail } from './auth.js';
 export const app=express();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 app.disable('x-powered-by');
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');if(req.path.startsWith('/api/'))res.setHeader('Cache-Control','no-store');next();});
 app.use(express.json({limit:'100kb'}));app.use(identity);app.use('/api',writeGuard);authRoutes(app);
-app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:providerReady(),liveSending:false});}));
+app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:openReady(),liveSending:false});}));
 app.get('/api/admin/summary',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in required'});
  if(req.user.role!=='superadmin')return res.status(403).json({error:'Superadmin access required'});
@@ -46,11 +46,11 @@ app.post('/api/integrations/hunter/verify',workspace,wrap(async(req,res)=>{
  });
  res.json({verification,state:await publicState(req.workspaceId,req.user)});
 }));
-app.get('/api/research/status',workspace,(req,res)=>res.json({configured:providerReady(),provider:'Google Places (New)',maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false}));
+app.get('/api/research/status',workspace,(req,res)=>res.json({configured:openReady(),provider:'OpenStreetMap / Overpass',markets:Object.keys(markets),categories:Object.keys(categories),maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false,requiresKey:false}));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});
- const brief=validateBrief(req.body);
- if(!providerReady())return res.status(503).json({error:'Connect Google Places first. Add GOOGLE_PLACES_API_KEY in Vercel as Sensitive and redeploy. No provider requests were made.'});
+ const brief=validateOpenBrief(req.body);
+ if(!openReady())return res.status(503).json({error:'Public discovery is switched off by the operator.'});
  const id=randomUUID(),createdAt=new Date().toISOString(),today=createdAt.slice(0,10);
  await transaction(async()=>{
   const state=await getState(req.workspaceId);const runs=state.researchRuns||[];
@@ -62,7 +62,7 @@ app.post('/api/research/run',workspace,wrap(async(req,res)=>{
   state.researchRuns=[{id,...brief,createdAt,status:'Running',candidates:[],warnings:[]},...runs].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);await saveState(req.workspaceId,state);
  });
  let result;
- try{result=await searchBusinesses(brief);}catch(error){
+ try{result=await discoverOpenBusinesses(brief);}catch(error){
   await transaction(async()=>{const state=await getState(req.workspaceId);const run=state.researchRuns.find(r=>r.id===id);if(run){run.status='Failed';run.warnings=[error.message];}await saveState(req.workspaceId,state);});throw error;
  }
  await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} businesses checked in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});
@@ -88,10 +88,11 @@ app.post('/api/action',workspace,async(req,res,next)=>{
  else if(type==='research-import'){
   const run=state.researchRuns?.find(r=>r.id===p.runId);const candidate=run?.candidates?.find(c=>c.id===p.candidateId);
   if(!candidate||Date.now()-Date.parse(run.createdAt)>86400000)fail('Research result expired or not found. Run a fresh search.',404);
-  if(!candidate.qualified)fail('This result needs further research before shortlisting.');
+  if(candidate.source!=='OpenStreetMap')fail('Legacy provider imports are disabled pending data-rights review.',409);
+  if(!candidate.needsReview||candidate.website)fail('Choose a website-gap candidate with a public contact path.');
   const lead={...candidate,id:randomUUID(),initials:candidate.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(),color:'green',flag:'🌐',status:'New'};
   if(state.leads.some(l=>identities(l).some(k=>identities(lead).includes(k))))fail('This business is already in your workspace',409);
-  state.leads.unshift(lead);log(`${lead.name} shortlisted from a provider search. Website and buyer fit still need verification.`);
+  state.leads.unshift(lead);log(`${lead.name} saved for review from OpenStreetMap. Activity, website absence and buyer fit are unverified.`);
  }
  else if(type==='lead-add'){
   if(!text(p.name)||!text(p.city)||!text(p.category)||!text(p.country,80)||!validEmail(p.email)||!text(p.sourceUrl,2000)||!text(p.reason,2000)||!['Unknown','No website found','Social / directory only','Has website'].includes(p.websiteStatus))fail('Complete business details, public contact, research source, and website status');

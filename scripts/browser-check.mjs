@@ -32,12 +32,12 @@ try {
  assert.equal((await page.request.get('http://127.0.0.1:3101/favicon.svg')).status(),200);
  await page.getByRole('button',{name:'Scout businesses',exact:true}).click();
  await page.getByRole('heading',{name:'Let Sōkan do the searching.'}).waitFor();
- await page.getByText('Google Places not connected',{exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),true);
+ await page.getByText('Public discovery — no API key required',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),false);
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
  await page.getByText('Server-side connection setup',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Hunter',exact:true}).waitFor();
- assert.equal(await page.locator('.integration-card').count(),8);
+ assert.equal(await page.locator('.integration-card').count(),9);
  assert.equal(await page.getByRole('button',{name:'Verify email',exact:true}).isDisabled(),true);
  await page.setViewportSize({width:1440,height:520});
  const sidebar=page.locator('.sidebar-scroll');

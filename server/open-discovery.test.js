@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {discoverOpenBusinesses,normalizeOsm,validateOpenBrief,openReady} from './open-discovery.js';
+const context={niche:'Florists',location:'London, UK'};
+const node={type:'node',id:123,tags:{name:'Synthetic business',shop:'florist','contact:email':'public@business.example',opening_hours:'Mo-Fr 09:00-17:00'}};
+test('public discovery is key-free, bounded and never interpolates arbitrary queries',()=>{
+ assert.equal(openReady({}),true);assert.equal(openReady({OPEN_DISCOVERY_ENABLED:'false'}),false);
+ assert.equal(validateOpenBrief({...context,locations:['London, UK']}).locations.length,1);
+ for(const input of [{niche:'florist"];out;',locations:['London, UK']},{niche:'Florists',locations:['Unknown place']},{niche:'Florists',locations:['London, UK','Toronto, Canada','Dubai, UAE','Sydney, Australia']}])assert.throws(()=>validateOpenBrief(input));
+});
+test('map presence and opening hours never qualify a business as recently active',()=>{
+ const c=normalizeOsm(node,context);assert.equal(c.qualified,false);assert.equal(c.needsReview,true);assert.equal(c.score,0);assert.equal(c.email,'public@business.example');assert.match(c.activity,/Not verified/);assert.equal(c.license,'ODbL 1.0');assert.equal(c.sourcePlaceId,'osm:node:123');
+ assert.equal(normalizeOsm({...node,tags:{...node.tags,website:'https://business.example'}},context).needsReview,false);
+ for(const tags of [{...node.tags,disused:'yes'},{...node.tags,abandoned:'yes'},{...node.tags,'disused:shop':'florist'},{...node.tags,end_date:'2025'}])assert.equal(normalizeOsm({...node,tags},context),null);
+});
+test('key-free provider uses fixed hosts and limited geographic queries, and preserves attribution',async()=>{
+ let calls=0;const r=await discoverOpenBusinesses({niche:'Florists',locations:['London, UK','Dubai, UAE']},{env:{},fetchImpl:async(url,o)=>{calls++;assert.equal(url,'https://overpass-api.de/api/interpreter');assert.equal(o.redirect,'error');const q=new URLSearchParams(o.body).get('data');assert.match(q,/around:2000/);assert.match(q,/out tags 10/);assert.match(o.headers['User-Agent'],/Sokan/);return {ok:true,json:async()=>({elements:[node]})};}});
+ assert.equal(calls,2);assert.equal(r.candidates.length,1);assert.equal(r.candidates[0].source,'OpenStreetMap');assert.equal(r.candidates[0].qualified,false);assert.equal(r.warnings.length,1);
+});
+test('public failure never becomes fabricated data and incomplete results are rejected',async()=>{
+ const input={niche:'Florists',locations:['London, UK']};
+ for(const response of [{ok:false,status:429},{ok:true,json:async()=>({remark:'runtime error',elements:[node]})}])await assert.rejects(discoverOpenBusinesses(input,{env:{},fetchImpl:async()=>response}),e=>e.status===502);
+ await assert.rejects(discoverOpenBusinesses(input,{env:{OPEN_DISCOVERY_ENABLED:'false'},fetchImpl:()=>{throw Error('Must not fetch')}}),/switched off/);
+});

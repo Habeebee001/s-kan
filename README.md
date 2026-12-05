@@ -36,7 +36,7 @@ Production requires login by default. `ENABLE_DEMO=true` explicitly enables the 
 - Atomic global contact claims when reserving, saving drafts, or manually recording outreach stages
 - Global suppression blocks subsequent claims and drafts; changing a local stage does not clear suppression
 - Operator-provisioned superadmin with aggregate platform counts/security events, not access to other users' message bodies
-- 62 API/security/database/research/integration tests, a real Chromium browser flow, and GitHub Actions CI
+- 66 API/security/database/research/integration tests, a real Chromium browser flow, and GitHub Actions CI
 
 ## Superadmin setup
 
@@ -80,11 +80,13 @@ Turso adapter tests use temporary local libSQL files and two independent server 
 
 ## Business research
 
-**Scout businesses** is now a dedicated provider-backed research workspace, separate from the CRM. Configure `GOOGLE_PLACES_API_KEY` as a Sensitive server-side Vercel variable, enable **Places API (New)** and billing in Google Cloud, and redeploy. Review Google’s current usage, attribution and permitted retention requirements before real use. Reviews and phone/website fields can trigger higher billing tiers; provider calls are not free or unlimited. Restrict the key to the Places API, not HTTP referrers for this server-side client.
+**Scout businesses** now uses key-free **OpenStreetMap / Overpass** discovery by default. Choose a supported category and up to three markets; Sōkan fetches up to ten mapped businesses within 2 km of each city centre, identifies missing website tags with published contact paths, saves run history and lets users save unverified candidates for review. No manual business entry or paid discovery key is required. Attribution and licence links travel into the CRM and CSV.
 
-A run searches up to three city/country locations (10 results per location) and shortlists operational businesses with a returned review in the past 90 days and no returned website field. Unknown activity, closed businesses and existing websites are excluded from the shortlist but visible for review. This does not prove website absence, owner identity or ability to pay. No email is guessed; Places generally supplies phone contact paths, not owner email. Phone-only leads cannot receive email drafts. Shortlist imports preserve provider provenance and join existing deduplication rules (place ID/phone plus normalized identity).
+These are incomplete public map samples, **not verified active/no-website leads**. Mapped opening hours do not establish recent trading activity. Results have score 0 and `qualified:false`; `needsReview` is a separate flag. No emails are invented or treated as deliverability-verified. Public-service failure returns a real error; no sample data replaces results. Safeguards: 5 runs/workspace/day and 25/platform/day, up to 3×10 records/run; no unattended public-service jobs.
 
-Runs persist per workspace, with a 5-run daily workspace cap and 25-run platform cap to contain costs. Foreground runs require the tab/request to remain open; saved schedules do not execute automatically. Provider snapshots older than 24 hours are hidden and cannot be imported; run history is pruned on new runs. This is not full provider-data deletion/retention enforcement: imported records and existing stored snapshots need a production purge policy and provider terms review before rollout. Automated email enrichment, broad web/ad-library research, scheduled workers and AI agents remain future work.
+The Google adapter remains unit-tested but is disconnected from the live research route. Its prior CRM import path is blocked pending a data-rights redesign. Existing historical records are not silently deleted. OSM data is ODbL-licensed; preserve attribution and assess share-alike obligations before larger distributions/derived databases. The public discovery service is best-effort, not an SLA or a scalable bulk-data backend. No public Nominatim geocoder is used: cities have fixed centre coordinates.
+
+Optional server configuration: `OPEN_DISCOVERY_ENABLED=true` (default unless explicitly false) and `OPEN_DISCOVERY_INSTANCE=primary` (`secondary` selects the other allowlisted instance; no automatic endpoint hopping on failures). For larger deployments, move to licensed/self-hosted inventory infrastructure rather than raising public-service usage.
 
 ## Full scouting API research
 
@@ -92,8 +94,8 @@ See [Scouting API research and connection blueprint](docs/SCOUTING_API_RESEARCH.
 
 ## Integration implementation status
 
-The **Integrations** page now reads an authenticated server-side configuration inventory; credentials are never returned. Server adapters exist for Foursquare search, Brave web search, Firecrawl public-page extraction, Hunter verification and structured AI draft suggestions. Only Hunter is wired to a new end-user workflow in this batch (in addition to the existing Google discovery workflow). The other new adapters have fixture tests but are not yet an end-to-end research pipeline.
+The **Integrations** page now reads an authenticated server-side configuration inventory; credentials are never returned. Server adapters exist for Foursquare search, Brave web search, Firecrawl public-page extraction, Hunter verification and structured AI draft suggestions. Hunter verification and OpenStreetMap discovery are wired to end-user workflows. The other new adapters have fixture tests but are not yet an end-to-end research pipeline.
 
 Hunter verification uses an existing, tenant-owned lead email, requires explicit charge approval and stores the normalized verification status. Limits are 10 checks/workspace/day and 50/platform/day in UTC, transactionally reserved before calls. Failed/pending attempts consume the safety budget; there are no automatic retries. `valid` is a provider deliverability assessment, not consent, ownership proof or guaranteed delivery. No message is sent.
 
-No provider keys have been configured or live-verified. Nylas OAuth/reply processing, Inngest workers, durable open-data inventory ingestion, and AI draft UI remain unimplemented. Do not add keys expecting those workflows to become complete. Google snapshot/import data rights remain a launch blocker. See [deployment setup](docs/DEPLOYMENT.md).
+No provider keys have been configured or live-verified. Nylas OAuth/reply processing, Inngest workers, durable open-data inventory ingestion, and AI draft UI remain unimplemented. Do not add keys expecting those workflows to become complete. Google snapshot/import data rights block that provider only; the default OSM path preserves its own licence/attribution. See [deployment setup](docs/DEPLOYMENT.md).
