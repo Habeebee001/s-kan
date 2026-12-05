@@ -7,7 +7,7 @@ const action=(cookie,type,payload)=>post('/api/action',{type,payload},cookie);
 const state=async cookie=>(await fetch(base+'/api/state',{headers:{cookie}})).json();
 const research={name:'Postgres Florist',category:'Florist',city:'Dubai',country:'UAE',email:'pg@florist.example',sourceUrl:'https://example.com/florist',websiteStatus:'Unknown',reason:'Synthetic PostgreSQL test fixture.',publicContactConfirmed:true};
 before(async()=>{
- const env={...process.env,DATABASE_URL:process.env.SOKAN_TEST_POSTGRES_URL||'',POSTGRES_URL:'',VERCEL:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',SOKAN_TEST_PGLITE:process.env.SOKAN_TEST_POSTGRES_URL?'false':'true',PORT:'3102'};
+ const env={...process.env,TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:process.env.SOKAN_TEST_POSTGRES_URL||'',POSTGRES_URL:'',VERCEL:'',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'false',SOKAN_TEST_PGLITE:process.env.SOKAN_TEST_POSTGRES_URL?'false':'true',PORT:'3102'};
  server=spawn(process.execPath,['server/index.js'],{env,stdio:['ignore','pipe','pipe']});let stderr='';server.stderr.on('data',d=>stderr+=d);
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('PostgreSQL test startup timed out: '+stderr)),30000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(timer);resolve()}});server.on('error',reject);server.on('exit',code=>{clearTimeout(timer);reject(Error(`Server exited ${code}: ${stderr}`))});});
 });
@@ -39,6 +39,6 @@ test('PostgreSQL global suppression remains authoritative across workspaces',asy
  await post('/api/auth/logout',{},a);assert.equal((await fetch(base+'/api/state',{headers:{cookie:a}})).status,401);
 });
 test('serverless entry fails closed without a persistent database',async()=>{
- const saved={DATABASE_URL:process.env.DATABASE_URL,POSTGRES_URL:process.env.POSTGRES_URL};delete process.env.DATABASE_URL;delete process.env.POSTGRES_URL;
+ const saved=Object.fromEntries(['DATABASE_URL','POSTGRES_URL','TURSO_DATABASE_URL','TURSO_AUTH_TOKEN'].map(k=>[k,process.env[k]]));for(const key of Object.keys(saved))delete process.env[key];
  try{const {default:handler}=await import('../api/index.js');let status,body;const response={setHeader(){},status(s){status=s;return this},json(b){body=b;return this}};await handler({},response);assert.equal(status,503);assert.equal(body.code,'DATABASE_NOT_CONFIGURED');}finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });

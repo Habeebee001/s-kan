@@ -10,9 +10,11 @@
     "test": "node --test server/*.test.js",
     "admin:provision": "node server/provision-admin.js",
     "test:browser": "npm run build && node scripts/browser-check.mjs",
-    "test:postgres": "node --test server/postgres.test.js"
+    "test:postgres": "node --test server/postgres.test.js",
+    "test:turso": "node --test server/turso.test.js"
   },
   "dependencies": {
+    "@libsql/client": "0.18.0",
     "express": "^4.21.2",
     "lucide-react": "^0.468.0",
     "pg": "^8.23.1",

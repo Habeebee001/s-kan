@@ -4,40 +4,50 @@
 
 Vite builds the frontend into `dist`. `api/index.js` is a Node 22 serverless entry for the Express application. `vercel.json` routes all `/api` requests to that function and uses SPA fallback for other routes. Browser requests use relative URLs; there is no dependency on the Arena sandbox backend.
 
-**Do not use Vercel `/tmp` SQLite for accounts.** The serverless entry refuses to initialize without `DATABASE_URL` or `POSTGRES_URL` and returns an explicit 503 setup response. The frontend presents that response as a database-connection setup screen. This is intentionally not a working login until a database is connected.
+**Do not use Vercel `/tmp` SQLite for accounts.** The serverless entry refuses to initialize without a complete Turso or PostgreSQL configuration and returns an explicit 503 setup response. The frontend presents that response as a database-connection setup screen. This is intentionally not a working login until a database is connected.
 
 The initial deployment is available at https://sokan-lac.vercel.app/ (Vercel-assigned alias). `/api/deployment` reports deployment/configuration status without exposing secrets; it is not a database connectivity check. `/api/health` remains HTTP 503 until the database can initialize successfully.
 
-## Finish connecting a database
+## Finish connecting Turso (selected provider)
 
-1. Open the Sōkan project in your Zelvani Vercel team.
-2. In **Storage**, create a **new, dedicated PostgreSQL database** (for example, Neon through Vercel Marketplace). Review provider pricing before confirming. Do not connect an unrelated application's database.
-3. Connect the database to **Production and Preview**. Ensure the integration exposes `DATABASE_URL` or `POSTGRES_URL`. Keep generated credentials in Vercel, not chat or source files.
-4. Redeploy the current Sōkan branch/commit. Environment changes do not update an already-built deployment's function environment automatically.
-5. Visit `/api/health`. A successful connection returns HTTP 200 with `database: "postgres"`. The API initializes the pilot schema with a PostgreSQL advisory migration lock; action transactions use a shared database row lock to serialize reservations and JSON-workspace writes across function instances.
-6. Test signup/login, a manually added synthetic business, CRM edits, drafts, logout/login, and duplicate-contact blocking with two accounts. Verify saved state survives a redeploy.
+1. Create a new dedicated **standard libSQL-compatible database** in Turso, in a US East region close to the Vercel function. Do not enable the separate TursoDB engine for this adapter.
+2. Set **`TURSO_DATABASE_URL`** to the plain `libsql://` URL from Turso in the Sōkan Vercel project. Do not paste a Markdown hyperlink or replace its scheme with `http://`.
+3. Generate a database-scoped read/write token in the Turso dashboard. It needs DDL permissions for initial schema creation. Add it as **`TURSO_AUTH_TOKEN`**, type **Sensitive**, in **Vercel → Zelvani → sokan → Settings → Environment Variables** for **Production and Preview**. Never share it in chat or Git and never prefix server credentials with `VITE_`.
+4. Redeploy the current Sōkan branch/commit after adding the token. Environment changes do not update an existing deployment's function environment automatically.
+5. Visit `/api/deployment`: `databaseConfigured: true` means both settings exist, **not** that they were verified. `/api/health` must return HTTP 200 with `database: "turso"` to prove the deployed application initialized its database.
+6. Test signup/login, a manually added synthetic business, CRM changes, a draft, logout/login, and competing contact claims with two accounts. Verify saved state survives a redeploy. The tables are initialized automatically on the first successful database connection; no SQLite-file upload is needed. Existing local accounts/leads are not migrated automatically.
+
+### PostgreSQL alternative
+
+Connect a **new, dedicated PostgreSQL database** (for example, Neon) and supply `DATABASE_URL` or `POSTGRES_URL`. Clear both Turso variables if intentionally switching to either hosted database. A partial Turso configuration must fail closed, not silently switch storage. PostgreSQL initialization uses an advisory migration lock; workspace writes use a shared row lock. On successful health check the database kind is `postgres`.
 
 Defaults configured for this project: `ENABLE_DEMO=false`, `COOKIE_SECURE=true`. Keep Vercel deployment protection on for the private pilot. If Vercel asks you to sign in, use your Vercel account rather than sharing account credentials with testers.
 
-If preview and production use the same database, they share users and contact claims. Prefer separate provider branches/databases when testing destructive changes. Existing local SQLite demo/test data is **not automatically migrated** to PostgreSQL.
+If preview and production use the same database, they share users and contact claims. Prefer separate provider branches/databases when testing destructive changes. Existing local SQLite demo/test data is **not automatically migrated** to either hosted database.
 
 ## Owner account
 
 No real owner password or superadmin account is created by a deployment. Public registration creates ordinary workspace owners, never a platform superadmin. Reserve your intended admin email until it is provisioned.
 
-Use `npm run admin:provision` from a secure operator environment connected to this **same dedicated database**. Supply `DATABASE_URL`, `SOKAN_ADMIN_EMAIL`, `SOKAN_ADMIN_NAME`, and `SOKAN_ADMIN_PASSWORD` through the secret manager, not shell history or Git. Remove the provisioning secrets afterward. The command is not an HTTP endpoint and refuses a second superadmin.
+Use `npm run admin:provision` from a secure operator environment connected to this **same dedicated database**. Supply the selected database credentials (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`, or `DATABASE_URL`), plus `SOKAN_ADMIN_EMAIL`, `SOKAN_ADMIN_NAME`, and `SOKAN_ADMIN_PASSWORD` through the secret manager, not shell history or Git. Remove the provisioning secrets afterward. The command is not an HTTP endpoint and refuses a second superadmin.
 
 ## Operational limits
 
-This is a private pilot, not a production-complete SaaS. Accounts, sessions, contacts and audit data persist in PostgreSQL once connected. Action writes are intentionally globally serialized: safe for pilot testing, not designed for high-volume scouting. Database-backed authentication limits persist across cold starts. Tenant scoping is application-enforced; PostgreSQL RLS and multi-member teams are not yet implemented.
+This is a private pilot, not a production-complete SaaS. Accounts, sessions, contacts and audit data persist in the selected hosted database once connected. Action writes are intentionally globally serialized: safe for pilot testing, not designed for high-volume scouting. Database-backed authentication limits persist across cold starts. Tenant scoping is application-enforced; PostgreSQL RLS and multi-member teams are not yet implemented.
 
 Live discovery, mail delivery/reply sync, unattended workers, verified-email onboarding, recovery, data-retention tools, and automated off-host backup verification remain disabled/not implemented. Configure backup/retention with the database provider and prove restoration before real business data or public rollout. No mail-provider secrets are needed to test this batch.
 
 ## Verification
 
-- `npm test`: SQLite API/security coverage plus PostgreSQL dialect/transaction compatibility using embedded PGlite by default, and serverless missing-database fail-closed behavior.
+- `npm test`: SQLite API/security coverage, local libSQL adapter coverage across two server processes, PostgreSQL compatibility, and missing-database/token fail-closed behavior. libSQL test transactions use dedicated native connections, corresponding to isolated HTTP transaction streams; no local libSQL file or test override is used on Vercel.
 - Optional `SOKAN_TEST_POSTGRES_URL`: runs the PostgreSQL suite against an **empty, disposable PostgreSQL test database** instead of PGlite. Never point it at live data. CI supplies a disposable PostgreSQL service for network-driver/row-lock coverage.
 - `npm run test:browser`: real Chromium test against a temporary local SQLite database.
 - Tests explicitly clear inherited production database configuration before creating synthetic accounts. Tests do not send mail or call research sources.
 
-A build or PGlite test is not proof that the external hosted database is connected. Verify the deployed health endpoint and account persistence after the connection is configured.
+A build, local libSQL test, or PGlite test is not proof that the external hosted database is connected. Verify the deployed health endpoint and account persistence after the connection is configured.
+
+## Turso transaction boundaries
+
+The server uses `@libsql/client/http`, not embedded replicas or a Vercel-local database file. Each business action opens a primary `write` transaction (BEGIN IMMEDIATE semantics), forces lock acquisition before reading, and uses AsyncLocalStorage to keep all subsequent reads/claim inserts/workspace updates on that transaction. Busy/locked acquisition may retry before application work; callbacks and commit acknowledgments are never automatically replayed. Keep transactions short and SQL-only, within provider transaction lifetime limits. Schema creation uses an atomic, idempotent write batch.
+
+Transient network failures or lost commit acknowledgments require inspection before a user repeats a non-idempotent action; full action idempotency remains release work. Database-scoped tokens should be rotated through Vercel and followed by redeployment. Backup/retention and restoration still need provider configuration and verification. No superadmin is created automatically by connecting a database.

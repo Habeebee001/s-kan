@@ -53,3 +53,7 @@ Verified admin identity; agency name/domain, postal address and authentic refere
 ## Hosted pilot deployment update
 
 A separate Sōkan Vercel project is prepared with a Node 22 API entry, PostgreSQL adapter, serialized database-backed contact/workspace writes, shared authentication throttling and fail-closed database setup screen. SQLite remains local-only. PostgreSQL compatibility tests run on embedded PGlite; CI can exercise a disposable PostgreSQL service. The dedicated hosted database connection, real deployment persistence checks and backup/restore proof are pending owner setup. See DEPLOYMENT.md.
+
+## Turso deployment update
+
+Turso/libSQL is now an alternative hosted adapter with primary write transactions, schema initialization, fail-closed URL/token validation, provider-specific diagnostics and multi-process local libSQL regression tests. The database URL is configured in Vercel; a server-side TURSO_AUTH_TOKEN is still required before cloud connectivity and deployed persistence can be verified. PostgreSQL remains available but is not a fallback for a partial Turso configuration.

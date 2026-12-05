@@ -1,13 +1,20 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {createDatabase} from './database.js';
+import {createTursoDatabase} from './turso-database.js';
+import {databaseConfiguration} from './database-config.js';
 import {leads} from './seed.js';
 export const dataDir=process.env.DATA_DIR||'data';
 export const databaseUrl=process.env.DATABASE_URL||process.env.POSTGRES_URL;
-if(process.env.VERCEL&&!databaseUrl)throw Object.assign(Error('Connect a PostgreSQL database and redeploy Sōkan.'),{code:'DATABASE_NOT_CONFIGURED'});
+const config=databaseConfiguration();
+if((process.env.VERCEL||config.provider==='turso')&&!config.configured)throw Object.assign(Error(config.message),{code:config.code});
 // PGlite is used only by isolated PostgreSQL-compatibility tests, never on a hosted deployment.
 let postgresClient;
 if(process.env.SOKAN_TEST_PGLITE==='true'&&!process.env.VERCEL){const {PGlite}=await import('@electric-sql/pglite');postgresClient=new PGlite();}
-export const db=await createDatabase({url:databaseUrl,directory:dataDir,postgresClient});
+let testTursoClient,transactionClientFactory;
+if(process.env.SOKAN_TEST_LIBSQL_FILE&&!process.env.VERCEL){const {createClient}=await import('@libsql/client');testTursoClient=createClient({url:process.env.SOKAN_TEST_LIBSQL_FILE,intMode:'number'});await testTursoClient.execute('PRAGMA journal_mode=WAL');transactionClientFactory=()=>createClient({url:process.env.SOKAN_TEST_LIBSQL_FILE,intMode:'number'});}
+export const db=testTursoClient||config.provider==='turso'
+ ?await createTursoDatabase({url:process.env.TURSO_DATABASE_URL?.trim(),authToken:process.env.TURSO_AUTH_TOKEN?.trim(),client:testTursoClient,transactionClientFactory})
+ :await createDatabase({url:databaseUrl,directory:dataDir,postgresClient});
 await db.initialize(`
 CREATE TABLE IF NOT EXISTS sokan_write_lock(id INTEGER PRIMARY KEY);
 INSERT INTO sokan_write_lock VALUES (1) ON CONFLICT(id) DO NOTHING;

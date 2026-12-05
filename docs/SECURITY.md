@@ -39,3 +39,9 @@ The local test suite uses temporary databases and fictional `.example` contacts.
 ## Vercel adapter update
 
 PostgreSQL support and a Vercel serverless entry are implemented. No SQLite fallback is permitted on Vercel, and missing/unreachable database configuration returns 503 without accepting account writes. Authentication throttling is now database-backed. PostgreSQL RLS, managed backup/restore verification and account-verification/recovery are still release work. See DEPLOYMENT.md for infrastructure setup and testing limitations.
+
+## Turso adapter update
+
+Hosted storage now also supports standard Turso/libSQL with a server-only HTTPS client. Complete URL + token configuration is required; partial Turso setup cannot fall back to PostgreSQL or SQLite. Vercel deployment diagnostics reveal only provider/configuration flags, never tokens or database URLs.
+
+Business-action transactions use libSQL primary write transactions and force lazy BEGIN/lock acquisition before application reads. All related queries use the same transaction context. No callback/commit retry is allowed after work starts. The local test suite uses two processes with separate native libSQL connections for reservations, tenant access and persistence; Turso Cloud HTTP connectivity, credentials, provider timeouts and redeploy persistence must still be verified after the real token is installed.
