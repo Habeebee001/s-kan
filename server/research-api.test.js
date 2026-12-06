@@ -19,7 +19,7 @@ test('integration setup is authenticated, redacted and never promises a verified
  assert.equal((await fetch(base+'/api/integrations')).status,401);
  const r=await fetch(base+'/api/integrations',{headers:{cookie:a}});assert.equal(r.status,200);
  const data=await r.json();assert.equal(data.liveSending,false);assert.ok(!JSON.stringify(data).includes('synthetic-never-real'));
- assert.equal(data.integrations.find(i=>i.id==='hunter').state,'configured_unverified');
+ assert.equal(data.integrations.length,8);assert.equal(data.integrations.find(i=>i.id==='nylas').linkedMailboxes,0);assert.ok(!data.integrations.some(i=>i.id==='hunter'));
 });
 test('email verification uses tenant-owned sourced emails, requires charge approval and enforces persisted limits',async()=>{
  assert.equal((await post('/api/integrations/hunter/verify',{approveProviderCharge:true})).status,401);

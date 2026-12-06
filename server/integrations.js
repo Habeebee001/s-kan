@@ -1,18 +1,13 @@
 // Credentials stay on the server. Configuration never implies a verified connection.
 export const integrationDefinitions = [
  {id:'osm',name:'OpenStreetMap discovery',purpose:'Bounded key-free business searches',keys:[],adapter:true,workflow:true,blockers:['Public service availability varies. Activity and website absence are not verified. ODbL attribution/share-alike requirements apply.']},
- {id:'google',name:'Google Places',purpose:'Interactive business discovery',keys:['GOOGLE_PLACES_API_KEY'],adapter:true,workflow:false,blockers:['Live research now uses OpenStreetMap. Google snapshot/import workflow is disconnected pending data-rights redesign.']},
- {id:'foursquare',name:'Foursquare Places',purpose:'Alternative business lookup',keys:['FOURSQUARE_API_KEY'],adapter:true,workflow:false,blockers:['Hosted API data rights must be reviewed separately from OS Places open data.','Durable inventory ingestion is not implemented.']},
  {id:'tavily',name:'Tavily',purpose:'Independent website-search evidence',keys:['TAVILY_API_KEY'],adapter:true,workflow:true,blockers:['Search matches need identity review. Empty search results never prove website absence. Results are transient.']},
  {id:'emailable',name:'Emailable',purpose:'Email deliverability verification',keys:['EMAILABLE_API_KEY'],adapter:true,workflow:true,blockers:['Requires an already sourced email. Verification does not establish consent or ownership.']},
  {id:'mistral',name:'Mistral AI',purpose:'Optional AI drafting provider',keys:['MISTRAL_API_KEY'],adapter:true,workflow:true,blockers:['AI suggestions require human review. No automatic saving or sending.']},
  {id:'groq',name:'Groq',purpose:'Evidence-grounded AI draft suggestions',keys:['GROQ_API_KEY'],adapter:true,workflow:true,blockers:['Uses the Groq endpoint, never OpenAI. Suggestions require human review.']},
- {id:'brave',name:'Brave Search',purpose:'Independent website discovery',keys:['BRAVE_SEARCH_API_KEY'],adapter:true,workflow:false,blockers:['Persistent search evidence requires suitable storage rights.']},
  {id:'firecrawl',name:'Firecrawl',purpose:'Permitted public-page extraction',keys:['FIRECRAWL_API_KEY'],adapter:true,workflow:true,blockers:['Extract an owned lead public source page with explicit permission. Output is transient.']},
- {id:'hunter',name:'Hunter',purpose:'Email deliverability verification',keys:['HUNTER_API_KEY'],adapter:true,workflow:true,blockers:['Verification does not establish consent or business ownership.']},
  {id:'nylas',name:'Nylas',purpose:'Mailbox authorization and reply sync',keys:['NYLAS_API_KEY','NYLAS_CLIENT_ID','NYLAS_REDIRECT_URI','NYLAS_WEBHOOK_SECRET'],adapter:true,workflow:true,blockers:['Register the callback URL and enable your Nylas OAuth connector. Mailbox owners must authorize access. Explicitly reviewed sending is operator-controlled.']},
  {id:'inngest',name:'Inngest',purpose:'Durable scheduled research',keys:['INNGEST_EVENT_KEY','INNGEST_SIGNING_KEY'],adapter:true,workflow:true,blockers:['Sync /api/inngest in the Inngest dashboard. Queued research is dispatched every 15 minutes; jobs never send email.']},
- {id:'ai',name:'AI drafting',purpose:'Evidence-grounded draft suggestions',keys:['OPENAI_API_KEY','OPENAI_MODEL'],adapter:true,workflow:false,blockers:['Draft workflow and licensed evidence validation still required. Never authorizes sending.']}
 ];
 export function integrationStatus(env=process.env){return integrationDefinitions.map(d=>{
  const missing=d.keys.filter(k=>!env[k]?.trim());

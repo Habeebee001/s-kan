@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {integrationStatus,searchWeb,searchFoursquare,extractPublicPage,verifyEmail,suggestDraft,safePublicUrl,searchTavily,verifyEmailable} from './integrations.js';
 const ok=data=>({ok:true,status:200,json:async()=>data});
 test('integration readiness never exposes secrets or pretends a key is a working connection',()=>{
- const state=integrationStatus({HUNTER_API_KEY:'sentinel-secret',NYLAS_API_KEY:'other-secret'});
- assert.equal(state.find(s=>s.id==='hunter').state,'configured_unverified');
+ const state=integrationStatus({EMAILABLE_API_KEY:'sentinel-secret',NYLAS_API_KEY:'other-secret'});
+ assert.equal(state.find(s=>s.id==='emailable').state,'configured_unverified');
  assert.equal(state.find(s=>s.id==='nylas').state,'missing_configuration');
- assert.equal(state.find(s=>s.id==='brave').state,'missing_configuration');
+ assert.equal(state.length,8);assert.ok(!state.some(s=>['hunter','brave','google','foursquare','ai'].includes(s.id)));
  assert.ok(!JSON.stringify(state).includes('sentinel-secret'));assert.ok(!JSON.stringify(state).includes('other-secret'));
 });
 test('all adapters fail without credentials before issuing any request',async()=>{

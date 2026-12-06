@@ -24,7 +24,9 @@ app.get('/api/state',workspace,wrap(async(req,res)=>res.json(await publicState(r
 // No credentials or provider responses are exposed by this read-only endpoint.
 app.get('/api/integrations',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in to view integration setup.'});
- res.json({integrations:integrationStatus(),sendingEnabled:process.env.OUTREACH_SENDING_ENABLED==='true',liveSending:false,automaticSchedules:false,workerImplemented:true,workerRegistrationVerified:false});
+ const mailboxes=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id=? AND enabled=1').get(req.user.workspace_id);
+ const integrations=integrationStatus().map(i=>({...i,...(i.id==='nylas'?{linkedMailboxes:Number(mailboxes.count)}:{})}));
+ res.json({integrations,sendingEnabled:process.env.OUTREACH_SENDING_ENABLED==='true',liveSending:false,automaticSchedules:false,workerImplemented:true,workerRegistrationVerified:false});
 }));
 app.post(['/api/integrations/hunter/verify','/api/integrations/emailable/verify'],workspace,wrap(async(req,res)=>{
  const provider=req.path.includes('/emailable/')?'emailable':'hunter';const keyName=provider==='emailable'?'EMAILABLE_API_KEY':'HUNTER_API_KEY';
