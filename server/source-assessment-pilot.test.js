@@ -19,6 +19,13 @@ test('operator source pilot shares durable assessment path and never advances to
   await import('../scripts/assess-owner-pilot-source.mjs?first');await import('../scripts/assess-owner-pilot-source.mjs?again');assert.equal(calls,2);
   assert.equal((await getState(owner.workspace_id)).leads.length,0);
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM provider_jobs WHERE kind='source-assessment'").get()).count,1);
+  const {assessOwnedSource}=await import('./source-assessment-workflow.js');
+  const failState=await getState(owner.workspace_id);failState.researchRuns.push({id:'failed-run',createdAt:new Date().toISOString(),niche:'Restaurant',candidates:[{id:'failed-source',recordType:'search-source',sourceUrl:'https://business.com/failure',location:brief.locations[0]}]});await saveState(owner.workspace_id,failState);
+  let failures=0;const failedFetch=async()=>{failures++;return new Response('',{status:404});};
+  const input={runId:'failed-run',candidateId:'failed-source',approveProviderCharge:true,permissionConfirmed:true};
+  await assert.rejects(assessOwnedSource(owner.workspace_id,input,{fetchImpl:failedFetch}),/extraction:.*404/);
+  const failed=JSON.parse((await db.prepare('SELECT result FROM provider_jobs WHERE id=?').get('assessment:failed-run:failed-source')).result);assert.equal(failed.stage,'extraction');assert.equal(failed.upstreamStatus,404);
+  await assert.rejects(assessOwnedSource(owner.workspace_id,input,{fetchImpl:failedFetch}),/already has/);assert.equal(failures,1);
   process.env.OUTREACH_SENDING_ENABLED='true';await assert.rejects(import('../scripts/assess-owner-pilot-source.mjs?refuse'),/owner-only/);assert.equal(calls,2);process.env.OUTREACH_SENDING_ENABLED='false';
   const updated=await getState(owner.workspace_id);updated.researchRuns[0].createdAt=new Date(Date.now()-2*86400000).toISOString();await saveState(owner.workspace_id,updated);
   await assert.rejects(import('../scripts/assess-owner-pilot-source.mjs?expired'),/Fresh/);assert.equal(calls,2);
