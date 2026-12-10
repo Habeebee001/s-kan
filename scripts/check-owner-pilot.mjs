@@ -3,9 +3,9 @@
 import {createHash} from 'node:crypto';
 import {db,transaction,getState,audit} from '../server/store.js';
 import {ownerProfileFor} from '../server/owner-profile.js';
-import {validateOpenBrief} from '../server/open-discovery.js';
+import {validateOpenBrief,discoverOpenBusinesses} from '../server/open-discovery.js';
 const action=process.env.SOKAN_PILOT_ACTION;
-if(!['queue','status'].includes(action))throw Error('Invalid pilot action');
+if(!['queue','status','diagnose'].includes(action))throw Error('Invalid pilot action');
 if(process.env.SOKAN_MULTI_USER_ENABLED==='true'||process.env.ALLOW_SIGNUP!=='false'||process.env.OUTREACH_SENDING_ENABLED==='true')throw Error('Pilot requires owner-only access, closed registration and sending disabled.');
 const email=process.env.SOKAN_OWNER_EMAIL?.trim().toLowerCase();
 if(!email)throw Error('Owner email must be configured.');
@@ -33,3 +33,14 @@ await transaction(async()=>{
  console.log('Owner pilot job:',JSON.stringify(job||{status:'Not queued'}));
 });
 // No automatic dispatch or retry here. Only the registered Inngest worker runs it.
+
+if(action==='diagnose'){
+ try{
+  const result=await discoverOpenBusinesses(brief,{fetchImpl:async(url,options)=>{
+   const response=await fetch(url,options);
+   if(!response.ok)console.log('Discovery diagnostic:',JSON.stringify({httpStatus:response.status,detail:(await response.clone().text()).slice(0,1800)}));
+   return response;
+  }});
+  console.log('Discovery diagnostic:',JSON.stringify({status:result.status,candidates:result.candidates.length,warnings:result.warnings}));
+ }catch(error){console.log('Discovery diagnostic:',JSON.stringify({status:'Failed',detail:error.message}));}
+}

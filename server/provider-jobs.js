@@ -30,8 +30,9 @@ export async function executeResearchJob(jobId){
    await saveState(job.workspace_id,state);
    await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Completed',JSON.stringify({candidates:result.candidates.length}),job.id);
   });return {status:'Completed'};
- }catch{
-  await transaction(async()=>{await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Failed',JSON.stringify({error:'Research provider unavailable. No automatic provider retry.'}),job.id);const state=await getState(job.workspace_id);const run=state.researchRuns?.find(r=>r.id===job.id);if(run)run.status='Failed';await saveState(job.workspace_id,state);});
+ }catch(error){
+  const detail=error.status?String(error.message).slice(0,1800):'Research provider unavailable. No automatic provider retry.';
+  await transaction(async()=>{await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Failed',JSON.stringify({error:detail}),job.id);const state=await getState(job.workspace_id);const run=state.researchRuns?.find(r=>r.id===job.id);if(run){run.status='Failed';run.warnings=[detail];}await saveState(job.workspace_id,state);});
   return {status:'Failed'};
  }
 }
