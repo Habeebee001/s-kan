@@ -3,6 +3,7 @@ import {createDatabase} from './database.js';
 import {createTursoDatabase} from './turso-database.js';
 import {databaseConfiguration} from './database-config.js';
 import {leads} from './seed.js';
+import {ownerProfileFor} from './owner-profile.js';
 export const dataDir=process.env.DATA_DIR||'data';
 export const databaseUrl=process.env.DATABASE_URL||process.env.POSTGRES_URL;
 const config=databaseConfiguration();
@@ -67,6 +68,8 @@ export async function claim(workspaceId,lead,suppress=false){
 }
 export async function publicState(workspaceId,user){
  const state=await getState(workspaceId);
+ const profile=workspaceId!=='demo'?ownerProfileFor(user):null;
+ if(profile)state.settings={...state.settings,outreachProfile:profile};
  state.leads=await Promise.all(state.leads.map(async l=>({...l,availability:await registryStatus(workspaceId,l)})));
  state.researchRuns=(state.researchRuns||[]).map(run=>Date.now()-Date.parse(run.createdAt)>86400000?{...run,candidates:[],expired:true}:run);
  return {...state,mode:workspaceId==='demo'?'demo':'private',user:user?{name:user.name,email:user.email,role:user.role}:null};

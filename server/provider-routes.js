@@ -1,4 +1,5 @@
 import express from 'express';
+import {ownerProfileFor} from './owner-profile.js';
 import {randomUUID,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {db,transaction,getState,saveState,claim,registryStatus} from './store.js';
 import {workspace,validEmail} from './auth.js';
@@ -34,6 +35,8 @@ export function providerRoutes(app){
   // Facts come from the owned CRM record. No invented activity/website claims or
   // untrusted search snippets are silently converted into durable evidence.
   const evidence=[{id:'business',fact:`Business name: ${lead.name}. Location: ${lead.city||'unknown'}, ${lead.country||'unknown'}. Category: ${lead.category||'unspecified'}.` }];
+  const profile=ownerProfileFor(req.user);
+  if(profile)evidence.push({id:'sender-offer',fact:`Sender: ${profile.signatureName||''} at ${profile.businessName||''}. Website-design offer: ${profile.offer||''}. CTA: ${profile.defaultCta||''}. No prospect-specific demo has been verified. Never claim one was prepared.`});
   res.json(await suggestProviderDraft({provider:req.body.provider,businessName:lead.name,evidence}));
  }));
  app.get('/api/integrations/nylas/mailboxes',workspace,privateOnly,wrap(async(req,res)=>{

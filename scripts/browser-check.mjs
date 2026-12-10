@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const dir=mkdtempSync(join(tmpdir(),'sokan-browser-'));
 let browser,server;
 try {
- server=spawn(process.execPath,['server/index.js'],{env:{...process.env,TAVILY_API_KEY:'',EMAILABLE_API_KEY:'',HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
+ server=spawn(process.execPath,['server/index.js'],{env:{...process.env,TAVILY_API_KEY:'',EMAILABLE_API_KEY:'',HUNTER_API_KEY:'',GOOGLE_PLACES_API_KEY:'',TURSO_DATABASE_URL:'',TURSO_AUTH_TOKEN:'',SOKAN_TEST_LIBSQL_FILE:'',DATABASE_URL:'',POSTGRES_URL:'',VERCEL:'',SOKAN_TEST_PGLITE:'false',COOKIE_SECURE:'false',SOKAN_MULTI_USER_ENABLED:'true',ALLOW_SIGNUP:'true',APP_ORIGIN:'',NODE_ENV:'production',ENABLE_DEMO:'true',DATA_DIR:dir,PORT:'3101'},stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('Server startup timeout')),10000);server.stdout.on('data',d=>{if(d.toString().includes('running')){clearTimeout(t);resolve()}});server.on('error',reject);});
  // Use the browser package's bundled Linux runtime libraries; no system installs needed.
  await inflate(fileURLToPath(new URL('../node_modules/@sparticuz/chromium/bin/al2023.tar.br',import.meta.url)));
@@ -32,6 +32,9 @@ try {
  assert.equal((await page.request.get('http://127.0.0.1:3101/favicon.svg')).status(),200);
  await page.getByRole('button',{name:'Scout businesses',exact:true}).click();
  await page.getByRole('heading',{name:'Let Sōkan do the searching.'}).waitFor();
+ await page.getByLabel('BUSINESS NICHE',{exact:true}).fill('Roofing contractors');
+ await page.getByLabel('COUNTRY / STATE / REGION',{exact:true}).fill('Oyo, Nigeria\nGhana');
+ assert.equal(await page.locator('select[name=locations]').count(),0);
  await page.getByText('Public discovery — no API key required',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),false);
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
@@ -55,6 +58,7 @@ try {
  await page.getByLabel('BUSINESS NAME',{exact:true}).fill('Browser Test Florist');
  await page.getByLabel('CATEGORY',{exact:true}).fill('Florist');
  await page.getByLabel('CITY',{exact:true}).fill('Dubai');
+ await page.getByLabel('COUNTRY',{exact:true}).fill('UAE');
  await page.getByLabel('PUBLIC BUSINESS EMAIL',{exact:true}).fill('hello@browserflorist.example');
  await page.getByLabel('PUBLIC RESEARCH SOURCE',{exact:true}).fill('https://example.com/florist');
  await page.getByLabel('OBSERVATIONS & ACTIVITY EVIDENCE',{exact:true}).fill('Fictional business for a local automated browser check. Not verified.');

@@ -1,0 +1,54 @@
+# Owner-first scouting pilot
+
+## Implemented in this batch
+
+- Default owner-only access. `SOKAN_MULTI_USER_ENABLED` must explicitly be `true` to reopen member access. Public registration also requires `ALLOW_SIGNUP` not to be `false`.
+- `SOKAN_OWNER_EMAIL` optionally pins access to an existing account. Without it, the sole superadmin is the owner; if none exists, only a sole existing user is accepted. Ambiguous ownership fails closed. Existing non-owner sessions no longer grant access. No accounts or workspace records are deleted.
+- Registration UI follows server capability; owner-only login and settings explain that multi-user access is coming soon. Isolation is retained for future reopening.
+- Immediate and scheduled discovery accept typed niche and locations. Manual intake accepts any country.
+- Maps searches are limited to three locations and ten records/location. Known city centres retain 2 km samples. Other locations resolve named OSM administrative areas. Enter a country alone or region/city, country. Multiple comma-separated regions are intersected. Country aliases UK/US/USA/UAE are expanded. This is not a geocoder or exhaustive worldwide search; administrative-name ambiguity, map tagging and public Overpass timeouts can produce no results.
+- Supported niche mappings work case-insensitively. Other niches match literal text across selected map tags; arbitrary natural-language concepts are not semantically understood. No raw QL supplied by the user is executed.
+- First pitch is website design only. Booking, lead capture, automation and other development services remain upsells after a relevant conversation.
+
+## Qualification contract (not an automatic qualification engine)
+
+Mapped businesses are candidates, not qualified leads. Require:
+1. Identity, service niche and actual operating location match.
+2. Recent dated trading evidence, ideally corroborated (review, post, current business announcement). Map opening hours alone do not qualify.
+3. Independent search for an existing standalone website; a missing map field is not proof.
+4. A specific evidenced website opportunity, rather than an assumed budget or willingness to buy.
+5. Publicly sourced contact, deliverability check, lawful outreach basis, suppression and prior-contact check.
+
+The current batch preserves `qualified:false` for map records. Review remains manual. A future evidence collector should store source URL, observation date, claim, confidence, and review status, and reject undated or conflicting evidence. Do not silently label AI summaries as verified facts.
+
+## Additional sources: proposed, not connected
+
+- Maps: existing OSM adapter is implemented. Evaluate an additional licensed business-data API with bounded sample quality tests and data-rights review; no third-party scraper is enabled by this batch.
+- Meta Ad Library: manual research link is available. Its official API is not a universal commercial-ad feed: documented commercial coverage is UK/EU delivery, with wider political/issue coverage. Account authorization, token lifecycle and exact permitted coverage must be validated before implementation. Ad delivery geography does not establish business location, and ad activity does not establish buying intent. https://www.facebook.com/ads/library/api
+- Public directories and business social pages: use permitted APIs or accessible pages within source terms. Never bypass access controls. Reconcile identity before merging evidence.
+
+## MCP design: proposed, no endpoint exposed
+
+MCP can let an MCP-capable AI client operate Sōkan through narrow tools. It does not make every AI application compatible, nor does it provide prospect data by itself.
+
+Initial tools: `list_prospects`, `get_prospect_evidence`, `get_research_status`, then approved `start_research` and `create_draft`. Reuse the existing backend services and budgets rather than loopback browser calls. Read-only tools should be the first release.
+
+Remote transport should use the official SDK, supported MCP HTTP transport, OAuth/resource-bound tokens, revocation, minimal scopes, owner/workspace binding, input validation, fixed outbound provider destinations, audit records, and cost caps. Never accept third-party access tokens as Sōkan credentials or return provider secrets. Treat all scraped text/tool output as untrusted data.
+
+No unrestricted `send_email` tool. Later sending should require a short-lived, single-use approval issued in Sōkan for an exact recipient, mailbox, subject and body. The AI cannot grant itself approval by supplying `approve:true`. Revalidate suppression, qualification, mailbox budget, expiry and the durable no-retry ledger at execution.
+
+Reference: https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices
+
+## Deployment and remaining work
+
+This document does not establish a production deployment. Deploy the tested branch, keep `SOKAN_MULTI_USER_ENABLED=false`, and pin `SOKAN_OWNER_EMAIL` to the existing owner if necessary. Do not create a new account or request credentials in chat. Production Inngest registration and a completed scheduled run still require verification. No emails were sent by this batch; the existing sending switch remains unchanged.
+
+## Private sender profile
+
+`SOKAN_OWNER_PROFILE` accepts JSON (optionally prefixed `json:` for connectors that coerce JSON-looking strings). Store it as a production Sensitive variable, not in source. It is allowlisted and returned only for the configured owner email in a private workspace. It supplies the first pilot's editable research defaults, sender identity and website-only offer. It does not alter which connected mailbox actually sends a message.
+
+Template drafts include an explicit research placeholder and a conditional future-demo CTA. The prepared-demo CTA is shown as guidance only; no demo is assumed to exist. Phone numbers are not automatically included until checked. AI receives the sender offer and conditional CTA, not the postal address or phone merely for generation. Pricing and AI-search placement guarantees are not inferred from marketing copy. Updating deployment variables is not itself a deployment or proof of an existing owner account.
+
+## One-deployment pilot verification
+
+An operator can opt a single production deployment into `SOKAN_PILOT_ACTION=queue`. The build check validates the configured owner's existing account, private workspace, sender configuration and enabled mailbox count without creating a session. It enqueues one deterministic, deduplicated research job from the configured pilot brief, five minutes ahead. It refuses open registration, multi-user mode, enabled sending, missing owner accounts and full queues. Remove the variable immediately after starting that deployment. Normal builds do not queue anything. `status` logs only that same job's durable status/result, without re-enqueueing, reading mail or dispatching work. A queued record is not proof that Inngest executed it. A failed deployment can leave a queued job; check its ledger before another attempt.

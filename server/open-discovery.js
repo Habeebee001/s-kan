@@ -16,9 +16,34 @@ const fail=(message,status=400)=>Object.assign(Error(message),{status});
 export const openReady=(env=process.env)=>env.OPEN_DISCOVERY_ENABLED!=='false';
 export function validateOpenBrief(input){
  const brief=validateBrief(input);
- if(!Object.hasOwn(categories,brief.niche))throw fail('Choose a supported business category.');
- if(brief.locations.some(l=>!Object.hasOwn(markets,l)))throw fail('Choose supported markets from the research form.');
+ if(/[\x00-\x1f]/.test(brief.niche)||brief.locations.some(l=>/[\x00-\x1f]/.test(l)))throw fail('Use plain text for the niche and location.');
+ if(brief.locations.some(l=>!l.split(',').some(p=>p.trim())||l.split(',').length>4))throw fail('Enter a country, or up to three administrative regions followed by a country.');
  return brief;
+}
+// All user text is encoded as a QL string; regex metacharacters are literal.
+const quote=value=>JSON.stringify(value);
+const literal=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const countryNames={uk:'United Kingdom',usa:'United States',us:'United States',uae:'United Arab Emirates'};
+export function buildOpenQuery({niche,location}){
+ const lookup=niche.toLowerCase()==='restaurant'?'restaurants':niche.toLowerCase();
+ const known=Object.entries(categories).find(([name])=>name.toLowerCase()===lookup);
+ const selector=known?`[${quote(known[1][0])}=${quote(known[1][1])}]`:`[~"^(name|shop|craft|amenity|office|healthcare)$"~${quote(niche.split(/\s+/).map(literal).join('[ _]'))},i]`;
+ let area='',scope;
+ if(Object.hasOwn(markets,location))scope=`(around:2000,${markets[location].join(',')})`;
+ else {
+  const parts=location.split(',').map(s=>s.trim()).filter(Boolean);
+  const country=parts.pop();const canonical=countryNames[country.toLowerCase()]||country;
+  area=`area["boundary"="administrative"]["admin_level"="2"][~"^(name|name:en)$"~${quote('^'+literal(canonical)+'$')},i]->.country;`;
+  scope='(area.country)';
+  if(parts.length){
+   // A named region is intersected with the requested country, never searched worldwide.
+   for(const [index,region] of parts.entries()){
+    area+=`area["boundary"="administrative"][~"^(name|name:en)$"~${quote('^'+literal(region)+'$')},i]->.region${index};`;
+    scope+=`(area.region${index})`;
+   }
+  }
+ }
+ return `[out:json][timeout:5][maxsize:8388608];${area}nwr${scope}${selector}["name"];out tags 10;`;
 }
 const clean=(s,max=300)=>typeof s==='string'?s.slice(0,max).trim():'';
 function link(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
@@ -35,10 +60,9 @@ export async function discoverOpenBusinesses(input,{fetchImpl=fetch,now=Date.now
  const brief=validateOpenBrief(input);if(!openReady(env))throw fail('Public discovery is switched off by the operator.',503);
  const endpoints={primary:'https://overpass-api.de/api/interpreter',secondary:'https://overpass.kumi.systems/api/interpreter'};
  const endpoint=endpoints[env.OPEN_DISCOVERY_INSTANCE||'primary'];if(!endpoint)throw fail('Invalid public discovery instance configuration.',503);
- const [key,value]=categories[brief.niche],candidates=[],warnings=[];
+ const candidates=[],warnings=[];
  for(const location of brief.locations){
-  const [lat,lon]=markets[location];
-  const query=`[out:json][timeout:5][maxsize:8388608];nwr(around:2000,${lat},${lon})["${key}"="${value}"]["name"];out tags 10;`;
+  const query=buildOpenQuery({niche:brief.niche,location});
   try{
    const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Sokan/0.1 (+https://sokan-lac.vercel.app)','Accept':'application/json'},body:new URLSearchParams({data:query}).toString(),redirect:'error',signal:AbortSignal.timeout(7000)});
    if(!response.ok)throw fail(response.status===429?'Public discovery is busy or rate limited. Try later.':'Public discovery service is temporarily unavailable.',502);
@@ -47,5 +71,5 @@ export async function discoverOpenBusinesses(input,{fetchImpl=fetch,now=Date.now
   }catch(error){warnings.push(`${location}: ${error.status?error.message:'Public discovery timed out or could not be reached. No sample results substituted.'}`);}
  }
  if(warnings.length===brief.locations.length)throw fail(warnings.join(' '),502);
- return {...brief,provider:'OpenStreetMap / Overpass',candidates,warnings:[...warnings,'Search covers a 2 km radius around each selected city centre, up to 10 mapped businesses per city. Coverage is incomplete. Activity and website absence are unverified.'],createdAt:new Date(now).toISOString(),status:warnings.length?'Completed with warnings':'Completed'};
+ return {...brief,provider:'OpenStreetMap / Overpass',candidates,warnings:[...warnings,'Bounded sample: up to 10 records per location, not an exhaustive scrape. Known city centres use a 2 km radius; custom locations use named administrative areas intersected with the country. Use “region, country” or a country alone; ambiguous or unmapped names can return no results. Custom niches match literal map tags and may have limited coverage. Activity, buying intent and website absence remain unverified.'],createdAt:new Date(now).toISOString(),status:warnings.length?'Completed with warnings':'Completed'};
 }

@@ -3,7 +3,7 @@ export const providerReady=()=>Boolean(process.env.GOOGLE_PLACES_API_KEY?.trim()
 export function validateBrief(input){
  const niche=typeof input?.niche==='string'?input.niche.trim():'';
  const locations=Array.isArray(input?.locations)?[...new Set(input.locations.map(l=>typeof l==='string'?l.trim():'').filter(Boolean))]:[];
- if(!niche||niche.length>100||!locations.length||locations.length>3||locations.some(l=>l.length>120))throw Object.assign(Error('Choose a niche and one to three city/country locations.'),{status:400});
+ if(!niche||niche.length>100||!locations.length||locations.length>3||locations.some(l=>l.length>120))throw Object.assign(Error('Type a niche and one to three country or region/country locations.'),{status:400});
  return {niche,locations};
 }
 export function qualifyPlace(place,{niche,location,now=Date.now()}){

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {discoverOpenBusinesses,normalizeOsm,validateOpenBrief,openReady} from './open-discovery.js';
+import {discoverOpenBusinesses,normalizeOsm,validateOpenBrief,openReady,buildOpenQuery} from './open-discovery.js';
 const context={niche:'Florists',location:'London, UK'};
 const node={type:'node',id:123,tags:{name:'Synthetic business',shop:'florist','contact:email':'public@business.example',opening_hours:'Mo-Fr 09:00-17:00'}};
 test('public discovery is key-free, bounded and never interpolates arbitrary queries',()=>{
  assert.equal(openReady({}),true);assert.equal(openReady({OPEN_DISCOVERY_ENABLED:'false'}),false);
  assert.equal(validateOpenBrief({...context,locations:['London, UK']}).locations.length,1);
- for(const input of [{niche:'florist"];out;',locations:['London, UK']},{niche:'Florists',locations:['Unknown place']},{niche:'Florists',locations:['London, UK','Toronto, Canada','Dubai, UAE','Sydney, Australia']}])assert.throws(()=>validateOpenBrief(input));
+ for(const input of [{niche:'',locations:['London, UK']},{niche:'Florists',locations:[',']},{niche:'Florists',locations:['Bad\nplace']},{niche:'Florists',locations:['London, UK','Toronto, Canada','Dubai, UAE','Sydney, Australia']}])assert.throws(()=>validateOpenBrief(input));
 });
 test('map presence and opening hours never qualify a business as recently active',()=>{
  const c=normalizeOsm(node,context);assert.equal(c.qualified,false);assert.equal(c.needsReview,true);assert.equal(c.score,0);assert.equal(c.email,'public@business.example');assert.match(c.activity,/Not verified/);assert.equal(c.license,'ODbL 1.0');assert.equal(c.sourcePlaceId,'osm:node:123');
@@ -21,4 +21,16 @@ test('public failure never becomes fabricated data and incomplete results are re
  const input={niche:'Florists',locations:['London, UK']};
  for(const response of [{ok:false,status:429},{ok:true,json:async()=>({remark:'runtime error',elements:[node]})}])await assert.rejects(discoverOpenBusinesses(input,{env:{},fetchImpl:async()=>response}),e=>e.status===502);
  await assert.rejects(discoverOpenBusinesses(input,{env:{OPEN_DISCOVERY_ENABLED:'false'},fetchImpl:()=>{throw Error('Must not fetch')}}),/switched off/);
+});
+
+test('arbitrary geography and niche are accepted and encoded, not treated as QL',()=>{
+ const input={niche:'Roofing contractors',locations:['Oyo, Nigeria','Ghana']};
+ assert.deepEqual(validateOpenBrief(input),input);
+ const query=buildOpenQuery({niche:input.niche,location:input.locations[0]});
+ assert.match(query,/Nigeria/);assert.match(query,/Oyo/);assert.match(query,/area.country/);assert.match(query,/area.region0/);
+ assert.match(query,/Roofing\[ _\]contractors/);
+ const malicious='shop"];out;["';
+ const escaped=buildOpenQuery({niche:malicious,location:'Texas, USA'});
+ assert.ok(escaped.includes('United States'));assert.ok(!escaped.includes(`~"${malicious}"`));
+ assert.match(buildOpenQuery({niche:'florists',location:'Ghana'}),/"shop"="florist"/);
 });

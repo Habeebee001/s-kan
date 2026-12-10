@@ -4,6 +4,16 @@ import { promisify } from 'node:util';
 import { db, transaction, initialState, audit } from './store.js';
 const scrypt=promisify(scryptCallback);
 export const demoEnabled=process.env.ENABLE_DEMO==='true'||(process.env.NODE_ENV!=='production'&&process.env.ENABLE_DEMO!=='false');
+export const multiUserEnabled=()=>process.env.SOKAN_MULTI_USER_ENABLED==='true';
+export async function ownerAllowed(user){
+ if(multiUserEnabled())return true;
+ const email=process.env.SOKAN_OWNER_EMAIL?.trim().toLowerCase();
+ if(email)return user.email===email;
+ const owners=await db.prepare("SELECT id FROM users WHERE role='superadmin'").all();
+ if(owners.length)return owners.length===1&&owners[0].id===user.id;
+ const count=await db.prepare('SELECT COUNT(*) AS count FROM users').get();
+ return Number(count.count)===1;
+}
 const lifetime=7*24*60*60*1000;
 const hash=token=>createHash('sha256').update(token).digest('hex');
 const text=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
@@ -28,6 +38,7 @@ export async function identity(req,res,next){
  try {
  const token=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1);
  if(token&&/^[a-f0-9]{64}$/.test(token))req.user=await db.prepare('SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>?').get(hash(token),Date.now());
+ if(req.user&&!await ownerAllowed(req.user))req.user=null;
  req.sessionToken=token;next();
  }catch(e){next(e);}
 }
@@ -53,9 +64,9 @@ async function rateLimit(req,res,next){
 }
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 export function authRoutes(app){
- app.get('/api/auth/me',(req,res)=>res.json({user:req.user?{name:req.user.name,email:req.user.email,role:req.user.role}:null,demoEnabled}));
+ app.get('/api/auth/me',(req,res)=>res.json({user:req.user?{name:req.user.name,email:req.user.email,role:req.user.role}:null,demoEnabled,multiUserEnabled:multiUserEnabled(),signupEnabled:multiUserEnabled()&&process.env.ALLOW_SIGNUP!=='false'}));
  app.post('/api/auth/register',rateLimit,wrap(async(req,res)=>{
-  if(process.env.ALLOW_SIGNUP==='false')return res.status(403).json({error:'Registration is closed. Contact the workspace administrator.'});
+  if(!multiUserEnabled()||process.env.ALLOW_SIGNUP==='false')return res.status(403).json({error:'Sōkan is owner-only. Multi-user access is coming soon.'});
   const user=await createAccount({email:req.body?.email,name:req.body?.name,password:req.body?.password});await session(req,res,user);res.status(201).json({ok:true});
  }));
  app.post('/api/auth/login',rateLimit,wrap(async(req,res)=>{
@@ -65,6 +76,7 @@ export function authRoutes(app){
   // Perform the same key derivation even for nonexistent users.
   const valid=await verify(password,user?.password||`${'0'.repeat(32)}:${'0'.repeat(128)}`);
   if(!user||!valid)return res.status(401).json({error:'Invalid email or password'});
+  if(!await ownerAllowed(user))return res.status(403).json({error:'Sōkan is owner-only. Multi-user access is coming soon.'});
   await session(req,res,user);await audit(user.id,'session.login');res.json({ok:true});
  }));
  app.post('/api/auth/logout',wrap(async(req,res)=>{if(req.sessionToken)await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.sessionToken));setCookie(req,res,'',0);res.json({ok:true});}));

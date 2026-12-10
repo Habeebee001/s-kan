@@ -4,7 +4,7 @@ import {inngestHandler} from './provider-jobs.js';
 import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
-import {discoverOpenBusinesses,validateOpenBrief,openReady,markets,categories} from './open-discovery.js';
+import {discoverOpenBusinesses,validateOpenBrief,openReady} from './open-discovery.js';
 import { identity, writeGuard, authRoutes, workspace, validEmail } from './auth.js';
 export const app=express();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
@@ -72,7 +72,7 @@ app.post('/api/integrations/tavily/search',workspace,wrap(async(req,res)=>{
  // Search result content is intentionally not stored in CRM, audit or run history.
  res.json({...result,businessName});
 }));
-app.get('/api/research/status',workspace,(req,res)=>res.json({configured:openReady(),provider:'OpenStreetMap / Overpass',markets:Object.keys(markets),categories:Object.keys(categories),maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false,requiresKey:false}));
+app.get('/api/research/status',workspace,(req,res)=>res.json({configured:openReady(),provider:'OpenStreetMap / Overpass',freeTextLocations:true,freeTextNiche:true,maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false,requiresKey:false}));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});
  const brief=validateOpenBrief(req.body);

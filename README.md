@@ -4,6 +4,14 @@ Find potential. Start conversations.
 
 A scouting and outreach workspace for agencies. React + Vite frontend, Express API, SQLite for local development and Turso/libSQL or PostgreSQL for hosted storage. Requires Node **22.13+** (`node:sqlite` is experimental on Node 22).
 
+## Owner-only pilot
+
+Sōkan now defaults to a private owner-only pilot. Multi-user access is **coming soon**; member access and public signup require explicit operator opt-in. Set `SOKAN_OWNER_EMAIL` to an existing account if ownership is ambiguous. Keep `SOKAN_MULTI_USER_ENABLED=false` in production. No account records are deleted.
+
+Research and scheduling use typed niches and country/region locations instead of fixed lists. The current OSM provider is a bounded candidate-discovery tool, not an automatic activity or buying-intent verifier. Website design leads the initial offer; other development services remain upsells.
+
+See [owner pilot, additional sources and MCP plan](docs/OWNER-PILOT.md) for current limitations and proposed—not connected—ad-library/MCP integrations.
+
 ## Run
 
 ```sh
