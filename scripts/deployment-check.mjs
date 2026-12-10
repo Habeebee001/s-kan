@@ -3,3 +3,4 @@ if(process.env.SOKAN_PROVIDER_SMOKE==='true')await import('./check-provider-conn
 if(['queue','status','diagnose','rerun'].includes(process.env.SOKAN_PILOT_ACTION))await import('./check-owner-pilot.mjs');
 if(process.env.SOKAN_MAILBOX_TEST==='true')await import('./send-owner-mailbox-test.mjs');
 if(process.env.SOKAN_MAILBOX_REPLY_CHECK==='true')await import('./check-owner-mailbox-reply.mjs');
+if(process.env.SOKAN_SOURCE_ASSESS_PILOT==='true')await import('./assess-owner-pilot-source.mjs');

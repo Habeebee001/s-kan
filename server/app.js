@@ -1,8 +1,8 @@
 import express from 'express';
-import {validateSourceAssessment} from './source-assessment.js';
-import {providerRoutes,nylasWebhookRoutes,consumeBudget} from './provider-routes.js';
+import {assessOwnedSource} from './source-assessment-workflow.js';
+import {providerRoutes,nylasWebhookRoutes} from './provider-routes.js';
 import {inngestHandler} from './provider-jobs.js';
-import {integrationStatus,verifyEmail,verifyEmailable,searchTavily,extractPublicPage,assessBusinessSource,safePublicUrl} from './integrations.js';
+import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
 import {validateOpenBrief} from './open-discovery.js';
@@ -102,32 +102,8 @@ app.post('/api/research/assess',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in required.'});
  if(req.body.approveProviderCharge!==true||req.body.permissionConfirmed!==true)return res.status(400).json({error:'Approve Firecrawl extraction, Groq processing and permission to process this public page.'});
  if(!process.env.FIRECRAWL_API_KEY?.trim()||!process.env.GROQ_API_KEY?.trim())return res.status(503).json({error:'Source assessment requires configured Firecrawl and Groq providers.'});
- let candidate,run,attempt;
- await transaction(async()=>{
-  const state=await getState(req.workspaceId);run=state.researchRuns?.find(r=>r.id===req.body.runId);candidate=run?.candidates?.find(c=>c.id===req.body.candidateId);
-  if(!candidate||candidate.recordType!=='search-source'||Date.now()-Date.parse(run.createdAt)>86400000)throw Object.assign(Error('Fresh owned search source not found.'),{status:404});
-  if(!safePublicUrl(candidate.sourceUrl))throw Object.assign(Error('Source is not a permitted public HTTPS URL.'),{status:400});
-  attempt='assessment:'+run.id+':'+candidate.id;
-  if(await db.prepare('SELECT id FROM provider_jobs WHERE id=? AND workspace_id=?').get(attempt,req.workspaceId))throw Object.assign(Error('This source already has an assessment attempt. No automatic retry; inspect its outcome.'),{status:409});
-  await consumeBudget('extraction',req.workspaceId);await consumeBudget('ai-assessment',req.workspaceId);
-  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(attempt,req.workspaceId,'source-assessment','{}','Attempting',new Date().toISOString(),Date.now(),null);
- });
- try{
-  const page=await extractPublicPage({url:candidate.sourceUrl,permissionConfirmed:true});
-  const proposals=validateSourceAssessment(await assessBusinessSource({markdown:page.markdown,niche:run.niche,location:candidate.location}),page.markdown);
-  await transaction(async()=>{
-   const state=await getState(req.workspaceId);const current=state.researchRuns?.find(r=>r.id===run.id)?.candidates?.find(c=>c.id===candidate.id);
-   if(!current)throw Error('Research source no longer available.');
-   current.assessment={status:'Completed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:proposals,notice:'AI-extracted proposals with literal quotations only. Identity, location fit, contact ownership, trading activity and website absence require review. No leads or outreach were created.'};
-   await saveState(req.workspaceId,state);
-   await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Completed',JSON.stringify({proposals:proposals.length}),attempt);
-  });
-  res.json(await publicState(req.workspaceId,req.user));
- }catch(error){await transaction(async()=>{
-   await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Failed','{"error":"Assessment failed; no automatic retry."}',attempt);
-   const state=await getState(req.workspaceId);const current=state.researchRuns?.find(r=>r.id===run.id)?.candidates?.find(c=>c.id===candidate.id);
-   if(current){current.assessment={status:'Failed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:[],notice:'Assessment failed or its outcome is uncertain. No proposals saved. No automatic retry; provider credits may have been consumed.'};await saveState(req.workspaceId,state);}
-  });throw Object.assign(Error(error.status?error.message:'Assessment failed validation. No automatic retry.'),{status:error.status||502});}
+ await assessOwnedSource(req.workspaceId,req.body);
+ res.json(await publicState(req.workspaceId,req.user));
 }));
 const text=(s,max=150)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
