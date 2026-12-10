@@ -38,7 +38,7 @@ if(action==='diagnose'){
  try{
   const result=await discoverOpenBusinesses(brief,{fetchImpl:async(url,options)=>{
    const response=await fetch(url,options);
-   if(response.ok){try{const data=await response.clone().json();if(data.remark)console.log('Discovery provider remark:',JSON.stringify({remark:String(data.remark).slice(0,1800)}));}catch{}}
+   if(response.ok){try{const data=await response.clone().json();if(data.remark||!Array.isArray(data.elements))console.log('Discovery provider response:',JSON.stringify({status:response.status,contentType:response.headers.get('content-type'),body:JSON.stringify(data).slice(0,1800)}));}catch{}}
    if(!response.ok)console.log('Discovery diagnostic:',JSON.stringify({httpStatus:response.status,detail:(await response.clone().text()).slice(0,1800)}));
    return response;
   }});

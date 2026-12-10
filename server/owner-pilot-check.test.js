@@ -17,6 +17,13 @@ test('opt-in pilot check queues exactly one future job, status never dispatches,
   process.env.SOKAN_PILOT_ACTION='status';await import('../scripts/check-owner-pilot.mjs?status');
   jobs=await db.prepare('SELECT * FROM provider_jobs').all();assert.equal(jobs.length,1);assert.equal(jobs[0].status,'Queued');
   assert.equal((await getState(owner.workspace_id)).leads.length,0);
+  process.env.SOKAN_PILOT_ACTION='rerun';let calls=0;const originalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>{calls++;return {ok:true,json:async()=>({elements:[]})};};
+  try{
+   await import('../scripts/check-owner-pilot.mjs?rerun');await import('../scripts/check-owner-pilot.mjs?rerun-again');
+   jobs=await db.prepare('SELECT * FROM provider_jobs').all();assert.equal(jobs.length,2);assert.equal(calls,1);assert.equal(jobs.filter(j=>j.status==='Completed').length,1);
+   const run=(await getState(owner.workspace_id)).researchRuns[0];assert.equal(run.status,'Completed');assert.equal(run.candidates.length,0);
+  }finally{globalThis.fetch=originalFetch;}
   process.env.OUTREACH_SENDING_ENABLED='true';await assert.rejects(import('../scripts/check-owner-pilot.mjs?refused'),/sending disabled/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
