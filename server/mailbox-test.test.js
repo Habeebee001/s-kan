@@ -20,6 +20,12 @@ test('one approved owner test requires an enabled owned sender, fixes recipient 
   assert.deepEqual(await sendOwnerMailboxTest({env,fetchImpl}),{status:'Sent',alreadyAttempted:false});
   assert.deepEqual(await sendOwnerMailboxTest({env,fetchImpl}),{status:'Sent',alreadyAttempted:true});assert.equal(calls,1);
   assert.equal((await db.prepare('SELECT kind FROM provider_jobs').get()).kind,'mailbox-test');
+  const {checkOwnerTestReply}=await import('./mailbox-reply-test.js');
+  await assert.rejects(checkOwnerTestReply({env,fetchImpl}),/explicit approval/);
+  const readEnv={...env,SOKAN_MAILBOX_REPLY_CHECK:'true'};let reads=0;
+  const readFetch=async(url,options)=>{reads++;assert.equal(options.method,'GET');assert.match(url,/verified-grant/);return Response.json({data:url.includes('?')?[{id:'reply-id',thread_id:'test-thread',date:Math.floor(Date.now()/1000),from:[{email:env.SOKAN_OWNER_EMAIL}],to:[{email:env.SOKAN_MAILBOX_TEST_SENDER}]}]:{thread_id:'test-thread'}});};
+  assert.equal((await checkOwnerTestReply({env:readEnv,fetchImpl:readFetch})).replyDetected,true);assert.equal(reads,2);
+
   await db.prepare('INSERT INTO provider_connections VALUES (?,?,?,?,?,1)').run('mailbox2',owner.workspace_id,'second-grant','sender2@example.com',10);
   const second={...env,SOKAN_MAILBOX_TEST_SENDER:'sender2@example.com',SOKAN_MAILBOX_RECOVERY_EMAIL:'sender2@example.com'};let attempts=0;const uncertain=async()=>{attempts++;throw Error('Network outcome unknown')};
   assert.match((await sendOwnerMailboxTest({env:second,fetchImpl:uncertain})).status,/Uncertain/);
