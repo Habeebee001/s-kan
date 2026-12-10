@@ -35,7 +35,7 @@ try {
  await page.getByLabel('BUSINESS NICHE',{exact:true}).fill('Roofing contractors');
  await page.getByLabel('COUNTRY / STATE / REGION',{exact:true}).fill('Oyo, Nigeria\nGhana');
  assert.equal(await page.locator('select[name=locations]').count(),0);
- await page.getByText('Public discovery — no API key required',{exact:true}).waitFor();
+ await page.getByText('OpenStreetMap / Overpass — configured, results unverified',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),false);
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
  await page.getByText('Server-side connection setup',{exact:true}).waitFor();
