@@ -37,6 +37,23 @@ try {
  assert.equal(await page.locator('select[name=locations]').count(),0);
  await page.getByText('OpenStreetMap / Overpass — configured, results unverified',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Start business research',exact:true}).isDisabled(),false);
+ // Synthetic source-assessment UI check: intercept both paid operations locally.
+ const researchFixture=await (await page.request.get('http://127.0.0.1:3101/api/state')).json();
+ const sourceFixture={id:'tavily:ui',sourcePlaceId:'tavily:ui',name:'Synthetic directory source',category:'Cafe',location:'Teignbridge, United Kingdom',source:'Tavily',sourceUrl:'https://business.com/source',recordType:'search-source',needsReview:true,qualified:false,activity:'Not verified',reason:'Synthetic test source'};
+ researchFixture.researchRuns=[{id:'ui-research',niche:'Cafe',locations:['Teignbridge, United Kingdom'],createdAt:new Date().toISOString(),status:'Completed',warnings:[],candidates:[sourceFixture]}];
+ await page.route('**/api/research/run',route=>route.fulfill({json:researchFixture}));
+ await page.getByRole('button',{name:'Start business research',exact:true}).click();
+ await page.getByRole('heading',{name:'Synthetic directory source',exact:true}).waitFor();
+ await page.route('**/api/research/assess',async route=>{
+  const body=route.request().postDataJSON();assert.equal(body.candidateId,'tavily:ui');assert.equal(body.permissionConfirmed,true);assert.equal(body.approveProviderCharge,true);
+  sourceFixture.assessment={status:'Completed',notice:'Synthetic quoted proposals remain unqualified.',businesses:[{name:{value:'Synthetic Cafe',quote:'Synthetic Cafe in Teignbridge'},location:{value:'Teignbridge',quote:'Synthetic Cafe in Teignbridge'},email:null,website:null,datedMention:null,qualified:false}]};
+  await route.fulfill({json:researchFixture});
+ });
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'Assess this source · Firecrawl + Groq',exact:true}).click();
+ await page.getByRole('heading',{name:'Synthetic Cafe · unqualified proposal',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Review & save as New',exact:true}).isDisabled(),true);
+ await page.unroute('**/api/research/run');await page.unroute('**/api/research/assess');
  await page.getByRole('button',{name:'Integrations',exact:true}).click();
  await page.getByText('Server-side connection setup',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Emailable',exact:true}).waitFor();
