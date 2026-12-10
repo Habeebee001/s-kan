@@ -1,7 +1,8 @@
 import express from 'express';
-import {providerRoutes,nylasWebhookRoutes} from './provider-routes.js';
+import {validateSourceAssessment} from './source-assessment.js';
+import {providerRoutes,nylasWebhookRoutes,consumeBudget} from './provider-routes.js';
 import {inngestHandler} from './provider-jobs.js';
-import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
+import {integrationStatus,verifyEmail,verifyEmailable,searchTavily,extractPublicPage,assessBusinessSource,safePublicUrl} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
 import {validateOpenBrief} from './open-discovery.js';
@@ -96,6 +97,38 @@ app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} discovery records returned in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});
  res.json(await publicState(req.workspaceId,req.user));
 }));
+// Explicit paid, source-scoped assessment; no URLs or page text accepted from the browser.
+app.post('/api/research/assess',workspace,wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in required.'});
+ if(req.body.approveProviderCharge!==true||req.body.permissionConfirmed!==true)return res.status(400).json({error:'Approve Firecrawl extraction, Groq processing and permission to process this public page.'});
+ if(!process.env.FIRECRAWL_API_KEY?.trim()||!process.env.GROQ_API_KEY?.trim())return res.status(503).json({error:'Source assessment requires configured Firecrawl and Groq providers.'});
+ let candidate,run,attempt;
+ await transaction(async()=>{
+  const state=await getState(req.workspaceId);run=state.researchRuns?.find(r=>r.id===req.body.runId);candidate=run?.candidates?.find(c=>c.id===req.body.candidateId);
+  if(!candidate||candidate.recordType!=='search-source'||Date.now()-Date.parse(run.createdAt)>86400000)throw Object.assign(Error('Fresh owned search source not found.'),{status:404});
+  if(!safePublicUrl(candidate.sourceUrl))throw Object.assign(Error('Source is not a permitted public HTTPS URL.'),{status:400});
+  attempt='assessment:'+run.id+':'+candidate.id;
+  if(await db.prepare('SELECT id FROM provider_jobs WHERE id=? AND workspace_id=?').get(attempt,req.workspaceId))throw Object.assign(Error('This source already has an assessment attempt. No automatic retry; inspect its outcome.'),{status:409});
+  await consumeBudget('extraction',req.workspaceId);await consumeBudget('ai-assessment',req.workspaceId);
+  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(attempt,req.workspaceId,'source-assessment','{}','Attempting',new Date().toISOString(),Date.now(),null);
+ });
+ try{
+  const page=await extractPublicPage({url:candidate.sourceUrl,permissionConfirmed:true});
+  const proposals=validateSourceAssessment(await assessBusinessSource({markdown:page.markdown,niche:run.niche,location:candidate.location}),page.markdown);
+  await transaction(async()=>{
+   const state=await getState(req.workspaceId);const current=state.researchRuns?.find(r=>r.id===run.id)?.candidates?.find(c=>c.id===candidate.id);
+   if(!current)throw Error('Research source no longer available.');
+   current.assessment={status:'Completed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:proposals,notice:'AI-extracted proposals with literal quotations only. Identity, location fit, contact ownership, trading activity and website absence require review. No leads or outreach were created.'};
+   await saveState(req.workspaceId,state);
+   await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Completed',JSON.stringify({proposals:proposals.length}),attempt);
+  });
+  res.json(await publicState(req.workspaceId,req.user));
+ }catch(error){await transaction(async()=>{
+   await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Failed','{"error":"Assessment failed; no automatic retry."}',attempt);
+   const state=await getState(req.workspaceId);const current=state.researchRuns?.find(r=>r.id===run.id)?.candidates?.find(c=>c.id===candidate.id);
+   if(current){current.assessment={status:'Failed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:[],notice:'Assessment failed or its outcome is uncertain. No proposals saved. No automatic retry; provider credits may have been consumed.'};await saveState(req.workspaceId,state);}
+  });throw Object.assign(Error(error.status?error.message:'Assessment failed validation. No automatic retry.'),{status:error.status||502});}
+}));
 const text=(s,max=150)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const stages=['New','Qualified','Contacted','Replied','Meeting','Won','Do not contact'];
@@ -116,11 +149,20 @@ app.post('/api/action',workspace,async(req,res,next)=>{
  else if(type==='research-import'){
   const run=state.researchRuns?.find(r=>r.id===p.runId);const candidate=run?.candidates?.find(c=>c.id===p.candidateId);
   if(!candidate||Date.now()-Date.parse(run.createdAt)>86400000)fail('Research result expired or not found. Run a fresh search.',404);
+  if(candidate.recordType==='search-source'){
+   const proposal=Number.isInteger(p.proposalIndex)?candidate.assessment?.businesses?.[p.proposalIndex]:null;
+   if(candidate.assessment?.status!=='Completed'||!proposal?.name||!proposal.location||!proposal.email)fail('A source-backed business name, location and email are required before intake.',409);
+   if(p.identityReviewed!==true||p.locationReviewed!==true||p.publicContactConfirmed!==true)fail('Review business identity, niche/location fit and public contact association before intake.');
+   const lead={id:randomUUID(),sourcePlaceId:`${candidate.id}:business:${p.proposalIndex}`,name:proposal.name.value,city:proposal.location.value,country:candidate.location.split(',').slice(-1)[0].trim(),category:run.niche,email:proposal.email.value.toLowerCase(),website:proposal.website?.value||'',websiteStatus:proposal.website?'Has website':'Unknown',source:'Source assessment — reviewed intake',sourceUrl:candidate.sourceUrl,evidence:proposal,reason:'Human-reviewed intake from a quoted source assessment. Activity and website opportunity still need independent verification.',initials:proposal.name.value.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(),color:'green',flag:'🌐',status:'New',qualified:false,score:0,rating:0,reviews:0,activity:'Not verified',createdAt:new Date().toISOString()};
+   if(state.leads.some(l=>identities(l).some(k=>identities(lead).includes(k))))fail('This business or contact is already in your workspace',409);
+   state.leads.unshift(lead);log(`${lead.name} saved as New from reviewed source evidence. No qualification, reservation or outreach performed.`);
+  }else{
   if(candidate.source!=='OpenStreetMap')fail('Legacy provider imports are disabled pending data-rights review.',409);
   if(!candidate.needsReview||candidate.website)fail('Choose a website-gap candidate with a public contact path.');
   const lead={...candidate,id:randomUUID(),initials:candidate.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(),color:'green',flag:'🌐',status:'New'};
   if(state.leads.some(l=>identities(l).some(k=>identities(lead).includes(k))))fail('This business is already in your workspace',409);
   state.leads.unshift(lead);log(`${lead.name} saved for review from OpenStreetMap. Activity, website absence and buyer fit are unverified.`);
+  }
  }
  else if(type==='lead-add'){
   if(!text(p.name)||!text(p.city)||!text(p.category)||!text(p.country,80)||!validEmail(p.email)||!text(p.sourceUrl,2000)||!text(p.reason,2000)||!['Unknown','No website found','Social / directory only','Has website'].includes(p.websiteStatus))fail('Complete business details, public contact, research source, and website status');
