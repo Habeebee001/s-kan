@@ -1,3 +1,4 @@
+import {bindAuthorizedMailbox} from './mailbox-binding.js';
 import express from 'express';
 import {ownerProfileFor} from './owner-profile.js';
 import {randomUUID,randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
@@ -59,8 +60,8 @@ export function providerRoutes(app){
   if(typeof data.grant_id!=='string'||!validEmail(data.email))fail('Mailbox provider returned an invalid grant.',502);
   // A grant cannot be attached to two workspaces. OAuth, not an arbitrary grant ID,
   // is the only browser-facing way to create this server-side ownership mapping.
-  await transaction(async()=>{const existing=await db.prepare('SELECT workspace_id FROM provider_connections WHERE grant_id=?').get(data.grant_id);if(existing&&existing.workspace_id!==row.workspace_id)fail('Mailbox already belongs to another workspace.',409);if(!existing)await db.prepare('INSERT INTO provider_connections VALUES (?,?,?,?,?,1)').run(randomUUID(),row.workspace_id,data.grant_id,data.email,10);});
-  res.redirect('/?mailbox=connected');
+  const binding=await bindAuthorizedMailbox({user:req.user,workspaceId:row.workspace_id,grantId:data.grant_id,email:data.email});
+  res.redirect(binding.recovered?'/?mailbox=connected&recovered=1':'/?mailbox=connected');
  }));
  app.post('/api/integrations/nylas/settings',workspace,privateOnly,wrap(async(req,res)=>{
   if(!Number.isInteger(req.body.dailyLimit)||req.body.dailyLimit<1||req.body.dailyLimit>25||typeof req.body.enabled!=='boolean')fail('Choose a daily limit from 1–25 and enabled state.');
