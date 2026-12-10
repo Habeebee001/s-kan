@@ -2,7 +2,8 @@ import {Inngest} from 'inngest';
 import {serve} from 'inngest/express';
 import {randomUUID} from 'node:crypto';
 import {db,transaction,getState,saveState} from './store.js';
-import {discoverOpenBusinesses,validateOpenBrief} from './open-discovery.js';
+import {validateOpenBrief} from './open-discovery.js';
+import {discoverBusinesses} from './scouting.js';
 export const inngest=new Inngest({id:'sokan',isDev:process.env.NODE_ENV!=='production',eventKey:process.env.INNGEST_EVENT_KEY});
 // Persisted ledger outlives Inngest's event-deduplication window. Ambiguous interrupted
 // provider calls stay Running and are never automatically repeated/charged again.
@@ -23,7 +24,9 @@ export async function executeResearchJob(jobId){
  });
  if(!job)return {status:'Skipped'};
  try{
-  const result=await discoverOpenBusinesses(job.brief);
+  const saved=JSON.parse(job.payload);
+  if(process.env.SOKAN_SCOUTING_PROVIDER==='tavily'&&(saved.provider!=='tavily'||saved.approveProviderCharge!==true))throw Object.assign(Error('Tavily credits were not approved for this queued job. Create a newly approved schedule.'),{status:409});
+  const result=await discoverBusinesses(job.brief);
   await transaction(async()=>{
    const state=await getState(job.workspace_id);
    state.researchRuns=[{id:job.id,...result},...(state.researchRuns||[]).filter(r=>r.id!==job.id)].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);
@@ -59,13 +62,15 @@ const research=inngest.createFunction({id:'scheduled-research',retries:0,trigger
 const dispatcher=inngest.createFunction({id:'dispatch-due-research',retries:0,triggers:[{cron:'*/15 * * * *'}]},async({step})=>step.run('dispatch',dispatchDueJobs));
 export const inngestHandler=serve({client:inngest,functions:[research,dispatcher],signingKey:process.env.INNGEST_SIGNING_KEY});
 export async function enqueueResearch(workspaceId,input){
- const brief=validateOpenBrief(input);const runAt=Date.parse(input.runAt);
+ const brief=validateOpenBrief(input);const web=process.env.SOKAN_SCOUTING_PROVIDER==='tavily';
+ if(web&&input.approveProviderCharge!==true)throw Object.assign(Error('Explicit Tavily credit approval is required.'),{status:400});
+ const payload={...brief,...(web?{provider:'tavily',approveProviderCharge:true}:{})};const runAt=Date.parse(input.runAt);
  if(!Number.isFinite(runAt)||runAt<Date.now()-60000||runAt>Date.now()+30*86400000)throw Object.assign(Error('Choose a time within the next 30 days.'),{status:400});
  const job={id:randomUUID(),workspaceId,brief,runAt};
  await transaction(async()=>{
   const pending=await db.prepare("SELECT COUNT(*) AS count FROM provider_jobs WHERE workspace_id=? AND status IN ('Queued','Dispatching','Running')").get(workspaceId);
   if(Number(pending.count)>=5)throw Object.assign(Error('Maximum five pending research jobs.'),{status:429});
-  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(job.id,workspaceId,'research',JSON.stringify(brief),'Queued',new Date().toISOString(),runAt,null);
+  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(job.id,workspaceId,'research',JSON.stringify(payload),'Queued',new Date().toISOString(),runAt,null);
  });
  return job;
 }

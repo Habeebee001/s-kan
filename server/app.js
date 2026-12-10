@@ -4,7 +4,8 @@ import {inngestHandler} from './provider-jobs.js';
 import {integrationStatus,verifyEmail,verifyEmailable,searchTavily} from './integrations.js';
 import { randomUUID } from 'node:crypto';
 import { db, transaction, getState, saveState, publicState, claim, audit, identities } from './store.js';
-import {discoverOpenBusinesses,validateOpenBrief,openReady} from './open-discovery.js';
+import {validateOpenBrief} from './open-discovery.js';
+import {discoverBusinesses,scoutingStatus} from './scouting.js';
 import { identity, writeGuard, authRoutes, workspace, validEmail } from './auth.js';
 export const app=express();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
@@ -13,7 +14,7 @@ app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.s
 nylasWebhookRoutes(app);
 app.use('/api/inngest',express.json({limit:'100kb'}),(req,res,next)=>{if(!process.env.INNGEST_SIGNING_KEY)return res.status(503).json({error:'Worker signing is not configured.'});return inngestHandler(req,res,next);});
 app.use(express.json({limit:'100kb'}));app.use(identity);app.use('/api',writeGuard);authRoutes(app);
-app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:openReady(),liveSending:false});}));
+app.get('/api/health',wrap(async(_,res)=>{await db.prepare('SELECT 1 AS ok').get();res.json({ok:true,database:db.kind,liveDiscovery:scoutingStatus().configured,liveSending:false});}));
 app.get('/api/admin/summary',wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Sign in required'});
  if(req.user.role!=='superadmin')return res.status(403).json({error:'Superadmin access required'});
@@ -72,11 +73,12 @@ app.post('/api/integrations/tavily/search',workspace,wrap(async(req,res)=>{
  // Search result content is intentionally not stored in CRM, audit or run history.
  res.json({...result,businessName});
 }));
-app.get('/api/research/status',workspace,(req,res)=>res.json({configured:openReady(),provider:'OpenStreetMap / Overpass',freeTextLocations:true,freeTextNiche:true,maxLocations:3,maxResultsPerLocation:10,dailyWorkspaceLimit:5,automaticSchedules:false,requiresKey:false}));
+app.get('/api/research/status',workspace,(req,res)=>res.json(scoutingStatus()));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});
  const brief=validateOpenBrief(req.body);
- if(!openReady())return res.status(503).json({error:'Public discovery is switched off by the operator.'});
+ if(!scoutingStatus().configured)return res.status(503).json({error:'Selected discovery provider is not configured or is disabled.'});
+ if(scoutingStatus().requiresCreditApproval&&req.body.approveProviderCharge!==true)return res.status(400).json({error:'Approve up to one Tavily basic search credit per location before scouting.'});
  const id=randomUUID(),createdAt=new Date().toISOString(),today=createdAt.slice(0,10);
  await transaction(async()=>{
   const state=await getState(req.workspaceId);const runs=state.researchRuns||[];
@@ -88,10 +90,10 @@ app.post('/api/research/run',workspace,wrap(async(req,res)=>{
   state.researchRuns=[{id,...brief,createdAt,status:'Running',candidates:[],warnings:[]},...runs].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);await saveState(req.workspaceId,state);
  });
  let result;
- try{result=await discoverOpenBusinesses(brief);}catch(error){
+ try{result=await discoverBusinesses(brief);}catch(error){
   await transaction(async()=>{const state=await getState(req.workspaceId);const run=state.researchRuns.find(r=>r.id===id);if(run){run.status='Failed';run.warnings=[error.message];}await saveState(req.workspaceId,state);});throw error;
  }
- await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} businesses checked in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});
+ await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} discovery records returned in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});
  res.json(await publicState(req.workspaceId,req.user));
 }));
 const text=(s,max=150)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;

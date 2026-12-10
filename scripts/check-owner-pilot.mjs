@@ -19,14 +19,14 @@ const linked=await db.prepare('SELECT COUNT(*) AS count FROM provider_connection
 const elsewhere=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id!=?').get(owner.workspace_id);
 const mailboxes=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id=? AND enabled=1').get(owner.workspace_id);
 console.log('Owner pilot checks:',JSON.stringify({ownerAccountFound:true,privateWorkspaceFound:Boolean(state.settings),senderProfileValid:true,linkedMailboxes:Number(linked.count),enabledMailboxes:Number(mailboxes.count),mailboxesInOtherWorkspaces:Number(elsewhere.count),sendingEnabled:false}));
-const id='pilot-'+createHash('sha256').update(JSON.stringify({workspace:owner.workspace_id,brief,version:action==='rerun'?2:1})).digest('hex').slice(0,32);
+const id='pilot-'+createHash('sha256').update(JSON.stringify({workspace:owner.workspace_id,brief,version:action==='rerun'?(process.env.SOKAN_SCOUTING_PROVIDER==='tavily'?3:2):1})).digest('hex').slice(0,32);
 await transaction(async()=>{
  let job=await db.prepare('SELECT id,status,result,run_at FROM provider_jobs WHERE id=?').get(id);
  if(!job&&['queue','rerun'].includes(action)){
   const pending=await db.prepare("SELECT COUNT(*) AS count FROM provider_jobs WHERE workspace_id=? AND status IN ('Queued','Dispatching','Running')").get(owner.workspace_id);
   if(Number(pending.count)>=5)throw Error('Pilot queue is full.');
   const runAt=action==='rerun'?Date.now():Date.now()+5*60*1000;
-  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(id,owner.workspace_id,'research',JSON.stringify(brief),'Queued',new Date().toISOString(),runAt,null);
+  await db.prepare('INSERT INTO provider_jobs VALUES (?,?,?,?,?,?,?,?)').run(id,owner.workspace_id,'research',JSON.stringify({...brief,...(process.env.SOKAN_SCOUTING_PROVIDER==='tavily'?{provider:'tavily',approveProviderCharge:true}:{})}),'Queued',new Date().toISOString(),runAt,null);
   await audit(owner.id,'pilot.research_queued');
   job={id,status:'Queued',run_at:runAt,result:null};
  }
