@@ -15,8 +15,10 @@ const profile=ownerProfileFor(owner);
 if(!profile?.businessName||!profile?.signatureName||!profile?.postalAddress)throw Error('Owner sender profile incomplete.');
 const brief=validateOpenBrief({niche:profile.pilotNiche,locations:[profile.pilotLocation]});
 const state=await getState(owner.workspace_id);
+const linked=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id=?').get(owner.workspace_id);
+const elsewhere=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id!=?').get(owner.workspace_id);
 const mailboxes=await db.prepare('SELECT COUNT(*) AS count FROM provider_connections WHERE workspace_id=? AND enabled=1').get(owner.workspace_id);
-console.log('Owner pilot checks:',JSON.stringify({ownerAccountFound:true,privateWorkspaceFound:Boolean(state.settings),senderProfileValid:true,enabledMailboxes:Number(mailboxes.count),sendingEnabled:false}));
+console.log('Owner pilot checks:',JSON.stringify({ownerAccountFound:true,privateWorkspaceFound:Boolean(state.settings),senderProfileValid:true,linkedMailboxes:Number(linked.count),enabledMailboxes:Number(mailboxes.count),mailboxesInOtherWorkspaces:Number(elsewhere.count),sendingEnabled:false}));
 const id='pilot-'+createHash('sha256').update(JSON.stringify({workspace:owner.workspace_id,brief,version:1})).digest('hex').slice(0,32);
 await transaction(async()=>{
  let job=await db.prepare('SELECT id,status,result,run_at FROM provider_jobs WHERE id=?').get(id);
