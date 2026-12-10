@@ -43,3 +43,9 @@ test('custom regions resolve relations inside their parent before searching the 
  const nested=buildOpenQuery({niche:'Restaurant',location:'Devon, England, United Kingdom'});
  assert.match(nested,/rel\(area.region0\)/);assert.match(nested,/nwr\(area.region1\)/);assert.ok(nested.indexOf('England')<nested.indexOf('Devon'));
 });
+
+test('HTTP 200 provider block is explicit and never triggers another mirror request',async()=>{
+ let calls=0;
+ await assert.rejects(discoverOpenBusinesses({niche:'Restaurant',locations:['Teignbridge, United Kingdom']},{env:{},fetchImpl:async()=>{calls++;return {ok:true,json:async()=>({error:'Your queries are permanently banned from overpass-api.de.'})};}}),/blocked this deployment/);
+ assert.equal(calls,1);
+});
