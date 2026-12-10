@@ -20,7 +20,7 @@ function bounded(value,name,max=200){if(typeof value!=='string'||!value.trim()||
 async function request(url,options,fetchImpl){
  try{
   const response=await fetchImpl(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)});
-  if(!response.ok){const status=response.status;throw fail(status===429?'Provider quota exceeded. Try later.':status===401||status===403?'Provider authorization failed. Check credentials, permissions and billing.':`Provider request failed (HTTP ${status}).`,status===429?429:502);}
+  if(!response.ok){const status=response.status;throw Object.assign(fail(status===429?'Provider quota exceeded. Try later.':status===401||status===403?'Provider authorization failed. Check credentials, permissions and billing.':`Provider request failed (HTTP ${status}).`,status===429?429:502),{upstreamStatus:status});}
   return {data:await response.json(),status:response.status};
  }catch(error){if(error.status)throw error;throw fail('Provider unavailable or response invalid. No automatic retry was attempted.',502);}
 }
