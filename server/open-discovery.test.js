@@ -34,3 +34,12 @@ test('arbitrary geography and niche are accepted and encoded, not treated as QL'
  assert.ok(escaped.includes('United States'));assert.ok(!escaped.includes(`~"${malicious}"`));
  assert.match(buildOpenQuery({niche:'florists',location:'Ghana'}),/"shop"="florist"/);
 });
+
+test('custom regions resolve relations inside their parent before searching the smallest area',()=>{
+ const query=buildOpenQuery({niche:'Restaurant',location:'Teignbridge, United Kingdom'});
+ assert.match(query,/rel\(area.country\)/);assert.match(query,/map_to_area->.region0/);
+ assert.match(query,/nwr\(area.region0\)\["amenity"="restaurant"\]/);
+ assert.doesNotMatch(query,/nwr\(area.country\)/);
+ const nested=buildOpenQuery({niche:'Restaurant',location:'Devon, England, United Kingdom'});
+ assert.match(nested,/rel\(area.region0\)/);assert.match(nested,/nwr\(area.region1\)/);
+});

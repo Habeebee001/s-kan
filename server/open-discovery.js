@@ -37,13 +37,14 @@ export function buildOpenQuery({niche,location}){
   scope='(area.country)';
   if(parts.length){
    // A named region is intersected with the requested country, never searched worldwide.
-   for(const [index,region] of parts.entries()){
-    area+=`area["boundary"="administrative"][~"^(name|name:en)$"~${quote('^'+literal(region)+'$')},i]->.region${index};`;
-    scope+=`(area.region${index})`;
+   for(const [index,region] of parts.reverse().entries()){
+    const parent=index===0?'country':`region${index-1}`;
+    area+=`rel(area.${parent})["boundary"="administrative"][~"^(name|name:en)$"~${quote('^'+literal(region)+'$')},i];map_to_area->.region${index};`;
+    scope=`(area.region${index})`;
    }
   }
  }
- return `[out:json][timeout:5][maxsize:8388608];${area}nwr${scope}${selector}["name"];out tags 10;`;
+ return `[out:json][timeout:8][maxsize:8388608];${area}nwr${scope}${selector}["name"];out tags 10;`;
 }
 const clean=(s,max=300)=>typeof s==='string'?s.slice(0,max).trim():'';
 function link(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
@@ -64,9 +65,9 @@ export async function discoverOpenBusinesses(input,{fetchImpl=fetch,now=Date.now
  for(const location of brief.locations){
   const query=buildOpenQuery({niche:brief.niche,location});
   try{
-   const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Sokan/0.1 (+https://sokan-lac.vercel.app)','Accept':'application/json'},body:new URLSearchParams({data:query}).toString(),redirect:'error',signal:AbortSignal.timeout(7000)});
+   const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Sokan/0.1 (+https://sokan-lac.vercel.app)','Accept':'application/json'},body:new URLSearchParams({data:query}).toString(),redirect:'error',signal:AbortSignal.timeout(10000)});
    if(!response.ok)throw fail(response.status===429?'Public discovery is busy or rate limited. Try later.':'Public discovery service is temporarily unavailable.',502);
-   const data=await response.json();if(data.remark||!Array.isArray(data.elements))throw fail('Public discovery returned an incomplete result. Try a smaller batch.',502);
+   const data=await response.json();if(data.remark||!Array.isArray(data.elements))throw fail(/timed out|timeout/i.test(String(data.remark||''))?'Public discovery exceeded its query time budget. Try a smaller administrative region.':'Public discovery returned an incomplete result. No partial records were accepted.',502);
    for(const e of data.elements.slice(0,10)){const c=normalizeOsm(e,{...brief,location,now});if(c&&!candidates.some(x=>x.id===c.id))candidates.push(c);}
   }catch(error){warnings.push(`${location}: ${error.status?error.message:'Public discovery timed out or could not be reached. No sample results substituted.'}`);}
  }

@@ -1,5 +1,5 @@
 // Explicit one-deployment opt-in only; normal builds never consume provider credits.
 if(process.env.SOKAN_PROVIDER_SMOKE==='true')await import('./check-provider-connections.mjs');
-if(['queue','status','diagnose'].includes(process.env.SOKAN_PILOT_ACTION))await import('./check-owner-pilot.mjs');
+if(['queue','status','diagnose','rerun'].includes(process.env.SOKAN_PILOT_ACTION))await import('./check-owner-pilot.mjs');
 if(process.env.SOKAN_MAILBOX_TEST==='true')await import('./send-owner-mailbox-test.mjs');
 if(process.env.SOKAN_MAILBOX_REPLY_CHECK==='true')await import('./check-owner-mailbox-reply.mjs');
