@@ -41,5 +41,5 @@ test('custom regions resolve relations inside their parent before searching the 
  assert.match(query,/nwr\(area.region0\)\["amenity"="restaurant"\]/);
  assert.doesNotMatch(query,/nwr\(area.country\)/);
  const nested=buildOpenQuery({niche:'Restaurant',location:'Devon, England, United Kingdom'});
- assert.match(nested,/rel\(area.region0\)/);assert.match(nested,/nwr\(area.region1\)/);
+ assert.match(nested,/rel\(area.region0\)/);assert.match(nested,/nwr\(area.region1\)/);assert.ok(nested.indexOf('England')<nested.indexOf('Devon'));
 });
