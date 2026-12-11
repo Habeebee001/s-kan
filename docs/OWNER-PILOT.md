@@ -110,3 +110,19 @@ Live v2 metadata confirmed no configured/default/legacy Llama text model availab
 ### Live continuation outcome
 
 `dpl_ABcWmQZMabrTV5iHEKnPxyQZ12BL` successfully assessed saved source `https://spise.menu/list/76006436/vegetarian-friendly-restauranter-teignbridge` with the repaired model. Three literal-grounded, **unqualified** proposals: The Ley Arms (Kenn, Exeter EX6 7UW); The Bell Inn Pub Kitchen (Fore Street, Kingsteignton TQ12 3AX); Mei Wah (68 Fore Street). None had quoted email, website or dated activity evidence. No website field does **not** establish website absence. No CRM imports or sends. The next source was blocked before any provider request by the unchanged daily safety limit; three saved sources remain unattempted. The continuation flag `Q953FD7oEfFy9LqK` was deleted. Resume only after budget reset and while the saved pilot is still fresh; never renew its timestamp or bypass caps to force a run. Qualification remains zero.
+
+### Independent review of the three proposals
+
+Public-page review (not another Sōkan provider assessment) found working official websites for **all three** proposals. These businesses must be excluded from the no-website target, not promoted from missing directory fields:
+
+| Business | Official page retrieved | Identity evidence on page | Disposition |
+| --- | --- | --- | --- |
+| The Ley Arms | https://theleyarmskenn.co.uk/about/ | The Ley Arms, village of Kenn outside Exeter; table/stay links | Exclude: website exists |
+| The Bell Inn Pub Kitchen | https://bellinnkingsteignton.com/ | The Bell Inn, Kingsteignton, 29 Fore St, TQ12 3AX; menus/table link | Exclude: website exists |
+| Mei Wah | https://www.meiwahchinese.com/contact-us | Mei Wah Chinese Takeaway, 68 Fore Street, Chudleigh, TQ13 0HT | Exclude: website exists |
+
+No forms, bookings, payments, calls or outreach were made. No CRM records were added or live evidence state changed by this independent review. This is positive website-presence evidence, not a claim about current trading. Zero no-website prospects qualified.
+
+Continuation now reports current workspace extraction/AI budget counts and the provider host's next UTC reset timestamp, without exposing workspace IDs or changing the cap. This makes the reason for a blocked continuation explicit.
+
+The user-approved continuation in `dpl_6LfVPWr914hLKo7j5eXJSoWrYvCu` skipped the completed source and stopped before any new provider calls because the daily cap still applied. Three saved sources remain unattempted. Temporary flag `yJQlRVKB057uu2sW` was deleted immediately after deployment creation. No automatic retry or scheduled continuation was installed.

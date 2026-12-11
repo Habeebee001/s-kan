@@ -15,6 +15,9 @@ const id='pilot-'+createHash('sha256').update(JSON.stringify({workspace:owner.wo
 const state=await getState(owner.workspace_id),run=state.researchRuns?.find(r=>r.id===id);
 if(!run||Date.now()-Date.parse(run.createdAt)>86400000)throw Error('Fresh completed Tavily pilot required. No new search was performed.');
 if(run.status!=='Completed')throw Error('Completed pilot required.');
+const day=new Date().toISOString().slice(0,10);
+const budgets=await Promise.all(['ai-assessment','extraction'].map(async kind=>({kind,used:Number((await db.prepare('SELECT count FROM integration_budget WHERE bucket_key=?').get(`${kind}:${owner.workspace_id}:${day}`))?.count||0)})));
+console.log('Remaining source budget:',JSON.stringify({budgets,limitPerDay:5,nextResetAt:new Date(Date.parse(day)+86400000).toISOString()}));
 for(const candidate of (run.candidates||[]).slice(1,5)){
  if(candidate.recordType!=='search-source')continue;
  const attempted=await db.prepare('SELECT status FROM provider_jobs WHERE id=? AND workspace_id=?').get('assessment:'+run.id+':'+candidate.id,owner.workspace_id);
