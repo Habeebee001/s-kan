@@ -33,8 +33,8 @@ test('operator source pilot shares durable assessment path and never advances to
   globalThis.fetch=async(url)=>{diagnosticCalls++;if(String(url).includes('firecrawl'))return new Response('',{status:404});return Response.json({choices:[{finish_reason:'stop',message:{content:'{"businesses":[]}'}}]});};
   await import('../scripts/diagnose-source-providers.mjs?first');await import('../scripts/diagnose-source-providers.mjs?repeat');assert.equal(diagnosticCalls,2);
   const diagnostics=await db.prepare("SELECT status,result FROM provider_jobs WHERE kind='source-provider-diagnostic'").all();assert.equal(diagnostics.length,2);assert.equal(diagnostics.filter(d=>d.status==='Completed').length,1);assert.equal(JSON.parse(diagnostics.find(d=>d.status==='Failed').result).upstreamStatus,404);
-  process.env.SOKAN_GROQ_MODEL_CHECK='true';process.env.GROQ_MODEL='retired-model';let modelCalls=0;
-  globalThis.fetch=async(url,o)=>{modelCalls++;if(String(url).endsWith('/models'))return Response.json({data:[{id:'llama-3.3-70b-versatile',active:true}]});assert.equal(JSON.parse(o.body).model,'llama-3.3-70b-versatile');return Response.json({choices:[{finish_reason:'stop',message:{content:'{"businesses":[]}'}}]});};
+  process.env.SOKAN_GROQ_MODEL_CHECK='corrected-model';process.env.GROQ_MODEL='retired-model';let modelCalls=0;
+  globalThis.fetch=async(url,o)=>{modelCalls++;if(String(url).endsWith('/models'))return Response.json({data:[{id:'qwen/qwen3.8-27b',active:true}]});assert.equal(JSON.parse(o.body).model,'qwen/qwen3.8-27b');return Response.json({choices:[{finish_reason:'stop',message:{content:'{"businesses":[]}'}}]});};
   await import('../scripts/check-groq-model.mjs?first');await import('../scripts/check-groq-model.mjs?repeat');assert.equal(modelCalls,2);
   const modelCheck=await db.prepare("SELECT status,result FROM provider_jobs WHERE kind='groq-model-check'").get();assert.equal(modelCheck.status,'Completed');assert.equal(JSON.parse(modelCheck.result).configuredAvailable,false);
   assert.equal((await getState(owner.workspace_id)).leads.length,0);
