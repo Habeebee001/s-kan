@@ -29,5 +29,11 @@ test('operator source pilot shares durable assessment path and never advances to
   process.env.OUTREACH_SENDING_ENABLED='true';await assert.rejects(import('../scripts/assess-owner-pilot-source.mjs?refuse'),/owner-only/);assert.equal(calls,2);process.env.OUTREACH_SENDING_ENABLED='false';
   const updated=await getState(owner.workspace_id);updated.researchRuns[0].createdAt=new Date(Date.now()-2*86400000).toISOString();await saveState(owner.workspace_id,updated);
   await assert.rejects(import('../scripts/assess-owner-pilot-source.mjs?expired'),/Fresh/);assert.equal(calls,2);
+  process.env.SOKAN_SOURCE_PROVIDER_DIAGNOSTIC='true';let diagnosticCalls=0;
+  globalThis.fetch=async(url)=>{diagnosticCalls++;if(String(url).includes('firecrawl'))return new Response('',{status:404});return Response.json({choices:[{finish_reason:'stop',message:{content:'{"businesses":[]}'}}]});};
+  await import('../scripts/diagnose-source-providers.mjs?first');await import('../scripts/diagnose-source-providers.mjs?repeat');assert.equal(diagnosticCalls,2);
+  const diagnostics=await db.prepare("SELECT status,result FROM provider_jobs WHERE kind='source-provider-diagnostic'").all();assert.equal(diagnostics.length,2);assert.equal(diagnostics.filter(d=>d.status==='Completed').length,1);assert.equal(JSON.parse(diagnostics.find(d=>d.status==='Failed').result).upstreamStatus,404);
+  assert.equal((await getState(owner.workspace_id)).leads.length,0);
+
  }finally{globalThis.fetch=originalFetch;rmSync(dir,{recursive:true,force:true});}
 });
