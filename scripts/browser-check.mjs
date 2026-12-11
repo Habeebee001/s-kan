@@ -49,6 +49,13 @@ try {
   sourceFixture.assessment={status:'Completed',notice:'Synthetic quoted proposals remain unqualified.',businesses:[{name:{value:'Synthetic Cafe',quote:'Synthetic Cafe in Teignbridge'},location:{value:'Teignbridge',quote:'Synthetic Cafe in Teignbridge'},email:null,website:null,datedMention:null,qualified:false}]};
   await route.fulfill({json:researchFixture});
  });
+ await page.route('**/api/research/budget',route=>route.fulfill({json:{blocked:true,operations:[{kind:'extraction',remaining:3,limit:5},{kind:'ai-assessment',remaining:0,limit:5}],nextResetAt:new Date(Date.now()+86400000).toISOString(),notice:'Synthetic budget status'}}));
+ await page.getByRole('button',{name:'Refresh budget status',exact:true}).click();
+ await page.getByText('Paused — daily safety limit reached.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Assess this source · Firecrawl + Groq',exact:true}).isDisabled(),true);
+ await page.unroute('**/api/research/budget');
+ await page.getByRole('button',{name:'Refresh budget status',exact:true}).click();
+ await page.getByText('Safety budget available — provider availability is not guaranteed.',{exact:true}).waitFor();
  page.once('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'Assess this source · Firecrawl + Groq',exact:true}).click();
  await page.getByRole('heading',{name:'Synthetic Cafe · unqualified proposal',exact:true}).waitFor();

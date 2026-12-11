@@ -126,3 +126,7 @@ No forms, bookings, payments, calls or outreach were made. No CRM records were a
 Continuation now reports current workspace extraction/AI budget counts and the provider host's next UTC reset timestamp, without exposing workspace IDs or changing the cap. This makes the reason for a blocked continuation explicit.
 
 The user-approved continuation in `dpl_6LfVPWr914hLKo7j5eXJSoWrYvCu` skipped the completed source and stopped before any new provider calls because the daily cap still applied. Three saved sources remain unattempted. Temporary flag `yJQlRVKB057uu2sW` was deleted immediately after deployment creation. No automatic retry or scheduled continuation was installed.
+
+### Visible assessment safety budget
+
+The signed-in Research screen now reads `/api/research/budget` without provider calls or budget writes. It shows separate extraction/AI workspace reservations, platform-limit blocking (not other tenants' usage), and the next UTC-day boundary in the viewer's local time. Refresh is manual; a reset never automatically resumes research. Assessment buttons are disabled while status is unknown/blocked or a snapshot is expired. Server-side transactional limits remain authoritative; the status is advisory and not a billing report. The endpoint uses the authenticated workspace, ignores client workspace selectors, requires login, and is not cached. No new live source assessments were attempted for this change.

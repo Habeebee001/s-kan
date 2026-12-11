@@ -32,3 +32,10 @@ test('source assessment is approved, scoped, durable, quote-grounded and importe
  const imported=await action('research-import',payload);assert.equal(imported.status,200);const lead=(await imported.json()).leads[0];assert.equal(lead.email,'hello@rose.co.uk');assert.equal(lead.status,'New');assert.equal(lead.score,0);assert.equal(lead.websiteStatus,'Has website');assert.equal(lead.qualified,false);assert.ok(lead.evidence.name.quote);
  assert.equal((await action('research-import',payload)).status,409);
 });
+
+test('assessment budget requires login and ignores client-supplied workspace selectors',async()=>{
+ assert.equal((await fetch(base+'/api/research/budget')).status,401);
+ const own=await fetch(base+'/api/research/budget?workspaceId=another',{headers:{cookie:a}});assert.equal(own.status,200);assert.match(own.headers.get('cache-control'),/no-store/);
+ const budget=await own.json();assert.equal(budget.operations.length,2);assert.equal(typeof budget.blocked,'boolean');assert.ok(Number.isFinite(Date.parse(budget.nextResetAt)));assert.equal(JSON.stringify(budget).includes('workspace_id'),false);
+ const other=await(await fetch(base+'/api/research/budget',{headers:{cookie:b}})).json();assert.deepEqual(other.operations.map(o=>o.used),[0,0]);
+});

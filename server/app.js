@@ -1,3 +1,4 @@
+import {researchAssessmentBudget} from './research-budget.js';
 import express from 'express';
 import {assessOwnedSource} from './source-assessment-workflow.js';
 import {providerRoutes,nylasWebhookRoutes} from './provider-routes.js';
@@ -75,6 +76,10 @@ app.post('/api/integrations/tavily/search',workspace,wrap(async(req,res)=>{
  res.json({...result,businessName});
 }));
 app.get('/api/research/status',workspace,(req,res)=>res.json(scoutingStatus()));
+app.get('/api/research/budget',workspace,wrap(async(req,res)=>{
+ if(!req.user)return res.status(401).json({error:'Sign in required.'});
+ res.json(await researchAssessmentBudget(req.user.workspace_id,{db}));
+}));
 app.post('/api/research/run',workspace,wrap(async(req,res)=>{
  if(!req.user)return res.status(401).json({error:'Create an account or sign in to run research. Demo data is never real discovery.'});
  const brief=validateOpenBrief(req.body);
