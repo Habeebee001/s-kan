@@ -4,7 +4,7 @@ import {db,transaction} from '../server/store.js';
 import {assessBusinessSource} from '../server/integrations.js';
 import {validateSourceAssessment} from '../server/source-assessment.js';
 import {consumeBudget} from '../server/provider-routes.js';
-if(process.env.SOKAN_GROQ_MODEL_CHECK!=='true'||process.env.SOKAN_MULTI_USER_ENABLED==='true'||process.env.OUTREACH_SENDING_ENABLED==='true')throw Error('Explicit sending-disabled owner model check required.');
+if(!['true','models-v2'].includes(process.env.SOKAN_GROQ_MODEL_CHECK)||process.env.SOKAN_MULTI_USER_ENABLED==='true'||process.env.OUTREACH_SENDING_ENABLED==='true')throw Error('Explicit sending-disabled owner model check required.');
 const owner=await db.prepare('SELECT workspace_id FROM users WHERE email=?').get(process.env.SOKAN_OWNER_EMAIL?.trim().toLowerCase());
 if(!owner||!process.env.GROQ_API_KEY?.trim())throw Error('Owner and Groq configuration required.');
 const id='groq-model-check-'+createHash('sha256').update(`${owner.workspace_id}:v2`).digest('hex').slice(0,32);
