@@ -100,3 +100,9 @@ The neutral diagnostics in `dpl_S5EAcUy4VeXtvJTDggXSAffAJtCc` returned usable Fi
 The first Groq model check (`dpl_6qxHTApHdzfxz3uXWY698EagBbWz`) accepted metadata HTTP 200 but found neither the configured model nor the default active. It made **zero inference calls**. The follow-up v2 logs only sanitized public model IDs and allows the explicit text alternatives `llama-3.1-8b-instant` and `qwen/qwen3-32b`; still at most one inference, no automatic retry. No model selection is persisted until a synthetic check passes.
 
 Live v2 metadata confirmed no configured/default/legacy Llama text model available. It lists `qwen/qwen3.8-27b` as active. No inference was made. A separate durable `qwen38-v1` check (`SOKAN_GROQ_MODEL_CHECK=corrected-model`) tests this observed model once. AI budget is reserved only after model availability is confirmed. Earlier attempts remain intact. Production model configuration remains unchanged until the synthetic assessment passes.
+
+### Model correction verified
+
+`dpl_2NDwwXrBoytXQTVbg6oAJ4sZxwNt` completed the synthetic assessment with active model `qwen/qwen3.8-27b`: valid JSON, zero accepted fictional proposals. Production `GROQ_MODEL` was updated to this verified model; code/example defaults now agree. All temporary model-check flags were deleted. No key change was required. This verifies transport/response validation, not real-world qualification quality.
+
+`SOKAN_SOURCE_ASSESS_REMAINING=true` is an explicit one-build continuation for at most the four remaining saved pilot sources. It skips durable prior attempts and never reruns discovery or the first source, stops at the first failure or safety limit, preserves the 24-hour freshness requirement, and does not import leads or send mail. Daily safety caps remain unchanged (model metadata-only checks conservatively reserved AI slots in v1/v2). Delete the flag immediately after creating the deployment.

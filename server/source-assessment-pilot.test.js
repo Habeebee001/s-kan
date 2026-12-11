@@ -37,6 +37,8 @@ test('operator source pilot shares durable assessment path and never advances to
   globalThis.fetch=async(url,o)=>{modelCalls++;if(String(url).endsWith('/models'))return Response.json({data:[{id:'qwen/qwen3.8-27b',active:true}]});assert.equal(JSON.parse(o.body).model,'qwen/qwen3.8-27b');return Response.json({choices:[{finish_reason:'stop',message:{content:'{"businesses":[]}'}}]});};
   await import('../scripts/check-groq-model.mjs?first');await import('../scripts/check-groq-model.mjs?repeat');assert.equal(modelCalls,2);
   const modelCheck=await db.prepare("SELECT status,result FROM provider_jobs WHERE kind='groq-model-check'").get();assert.equal(modelCheck.status,'Completed');assert.equal(JSON.parse(modelCheck.result).configuredAvailable,false);
+  process.env.SOKAN_SOURCE_ASSESS_REMAINING='true';
+  await assert.rejects(import('../scripts/assess-remaining-pilot-sources.mjs?stale'),/Fresh/);assert.equal(modelCalls,2);
   assert.equal((await getState(owner.workspace_id)).leads.length,0);
 
  }finally{globalThis.fetch=originalFetch;rmSync(dir,{recursive:true,force:true});}

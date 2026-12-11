@@ -6,3 +6,4 @@ if(process.env.SOKAN_MAILBOX_REPLY_CHECK==='true')await import('./check-owner-ma
 if(process.env.SOKAN_SOURCE_ASSESS_PILOT==='true')await import('./assess-owner-pilot-source.mjs');
 if(process.env.SOKAN_SOURCE_PROVIDER_DIAGNOSTIC==='true')await import('./diagnose-source-providers.mjs');
 if(['corrected-model'].includes(process.env.SOKAN_GROQ_MODEL_CHECK))await import('./check-groq-model.mjs');
+if(process.env.SOKAN_SOURCE_ASSESS_REMAINING==='true')await import('./assess-remaining-pilot-sources.mjs');
