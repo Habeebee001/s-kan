@@ -39,6 +39,11 @@ test('operator source pilot shares durable assessment path and never advances to
   const modelCheck=await db.prepare("SELECT status,result FROM provider_jobs WHERE kind='groq-model-check'").get();assert.equal(modelCheck.status,'Completed');assert.equal(JSON.parse(modelCheck.result).configuredAvailable,false);
   process.env.SOKAN_SOURCE_ASSESS_REMAINING='true';
   await assert.rejects(import('../scripts/assess-remaining-pilot-sources.mjs?stale'),/Fresh/);assert.equal(modelCalls,2);
+  const fresh=await getState(owner.workspace_id);fresh.researchRuns[0].createdAt=new Date().toISOString();await saveState(owner.workspace_id,fresh);
+  await db.prepare('INSERT INTO integration_budget VALUES (?,5) ON CONFLICT(bucket_key) DO UPDATE SET count=5').run(`ai-assessment:${owner.workspace_id}:${new Date().toISOString().slice(0,10)}`);
+  await import('../scripts/assess-remaining-pilot-sources.mjs?budget');assert.equal(modelCalls,2);
+  assert.equal(await db.prepare('SELECT id FROM provider_jobs WHERE id=?').get('assessment:'+id+':second'),undefined);
+
   assert.equal((await getState(owner.workspace_id)).leads.length,0);
 
  }finally{globalThis.fetch=originalFetch;rmSync(dir,{recursive:true,force:true});}
