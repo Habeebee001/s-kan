@@ -150,3 +150,15 @@ Local mocked send tests prove unqualified and cross-tenant review denial, explic
 Assessment requests now bound the entire serialized message array to 4,500 UTF-8 bytes (including instructions, brief, escaping and page prefix) plus a 1,000-token output allowance, instead of sending up to 20,000 page characters plus 1,800 output tokens. Multilingual/escaped payloads are tested. A smaller prefix is explicitly recorded and displayed as incomplete source coverage. Missing fields remain inconclusive; truncated AI output is still rejected, never retried automatically.
 
 `SOKAN_RELEASE_FINAL_SOURCE=true` separately approves one assessment of only the fresh release run's fifth/final source (OpenTable in the live run), not the failed carta.menu source or the sister menu directory. It performs no search, requires the original fresh completed run, preserves standard budgets and durable no-repeat ledger, and imports/sends nothing. This checks the size repair against a previously unattempted saved source within the original three-assessment bound. Remove its temporary flag immediately after deployment creation and cleanup-deploy.
+
+### Live size-repair verification and shortlist review
+
+`dpl_GdqAi4ctx4vPNjnZjWVgZkCoeUqK` successfully assessed the saved OpenTable regional source after byte bounding. `sourceTruncated=true`; three literal-grounded proposals, all with no quoted location/email/website/date in the limited prefix: The Ivy Exeter, The Elephant Restaurant, The Old Rydon Inn. All remained unqualified; zero imports/sends. Temporary final-source flag `EOQIoRreHWrLyoYg` was deleted.
+
+Independent official-page checks (not CRM writes or qualification approvals) exclude all three from the no-website target:
+
+- The Ivy Exeter: https://ivycollection.com/restaurants-near-me/the-ivy-south-west/the-ivy-exeter/ — named Exeter restaurant, 65–67 High Street, menus and venue details.
+- The Elephant Restaurant: https://www.elephantrestaurant.co.uk/ — named restaurant by Torquay harbour, booking link and news. The regional directory also includes places outside the requested area; do not infer Teignbridge fit from its heading.
+- The Old Rydon Inn: https://www.oldrydoninn.co.uk/ — named Kingsteignton venue, menu and contact links.
+
+No bookings, forms, calls, email or payments were made. No qualified shortlist or first outreach batch exists. The current broad query returned the same two prior sources, two sibling-language menu directories and OpenTable. Discovery targeting/source diversity—not sending enablement—is the next product limitation to address. Do not spend more assessments on those repeated directory families expecting evidence of website absence. The original carta.menu 413 attempt remains final and was not retried.
