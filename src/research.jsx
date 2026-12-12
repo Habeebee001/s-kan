@@ -10,7 +10,7 @@ export function ResearchPanel({state,onImport,onDatabase,onSignIn,onResearchStat
  const runs=state.researchRuns||[],latest=runs.find(r=>r.id===selectedRun)||runs[0],candidates=latest?.candidates||[];
  const review=candidates.filter(c=>c.needsReview),shown=filter==='shortlist'?review:candidates;
  async function assess(runId,candidateId){
-  if(!window.confirm('Confirm you have permission to process this public source. Approve one Firecrawl extraction and one Groq assessment of up to 20,000 characters. Source text will be sent to these providers. No email is sent.'))return;
+  if(!window.confirm('Confirm you have permission to process this public source. Approve one Firecrawl extraction and one size-limited Groq assessment of this source (a prefix may be used to fit provider limits). Source text will be sent to these providers. No email is sent.'))return;
   setBusy(true);setError('');try{
    const r=await fetch('/api/research/assess',{method:'POST',headers:{'Content-Type':'application/json','X-Sokan-Request':'1','X-Sokan-Mode':state.mode},body:JSON.stringify({runId,candidateId,approveProviderCharge:true,permissionConfirmed:true})});const d=await r.json();if(!r.ok)throw Error(d.error);onResearchState?.(d);
   }catch(e){setError(e.message)}finally{setBusy(false);loadBudget()}

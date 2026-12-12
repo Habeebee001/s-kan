@@ -26,7 +26,7 @@ export async function assessOwnedSource(workspaceId,input,{env=process.env,fetch
   await transaction(async()=>{
    const state=await getState(workspaceId);const current=state.researchRuns?.find(r=>r.id===run.id)?.candidates?.find(c=>c.id===candidate.id);
    if(!current)throw Error('Research source no longer available.');
-   current.assessment={status:'Completed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:proposals,notice:'AI-extracted proposals with literal quotations only. Identity, location fit, contact ownership, trading activity and website absence require review. No leads or outreach were created.'};
+   current.assessment={status:'Completed',checkedAt:new Date().toISOString(),sourceUrl:candidate.sourceUrl,businesses:proposals,sourceTruncated:response.sourceTruncated===true,notice:(response.sourceTruncated?'Only a size-limited prefix of this source was assessed; missing evidence is inconclusive. ':'')+'AI-extracted proposals with literal quotations only. Identity, location fit, contact ownership, trading activity and website absence require review. No leads or outreach were created.'};
    await saveState(workspaceId,state);
    await db.prepare('UPDATE provider_jobs SET status=?,result=? WHERE id=?').run('Completed',JSON.stringify({proposals:proposals.length}),attempt);
   });

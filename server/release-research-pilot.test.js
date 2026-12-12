@@ -22,6 +22,8 @@ test('release pilot searches once, skips prior ambiguous sources, caps assessmen
   await import('../scripts/run-release-research-pilot.mjs?first');await import('../scripts/run-release-research-pilot.mjs?repeat');
   assert.equal(searches,1);assert.equal(extractions,3);assert.equal(assessments,3);assert.equal((await getState(owner.workspace_id)).leads.length,0);
   assert.equal((await db.prepare('SELECT count(*) AS count FROM provider_deliveries').get()).count,0);
+  process.env.SOKAN_RELEASE_FINAL_SOURCE='true';await import('../scripts/assess-release-final-source.mjs?first');await import('../scripts/assess-release-final-source.mjs?repeat');assert.equal(searches,1);assert.equal(extractions,4);assert.equal(assessments,4);assert.equal((await getState(owner.workspace_id)).leads.length,0);
+
   process.env.OUTREACH_SENDING_ENABLED='true';await assert.rejects(import('../scripts/run-release-research-pilot.mjs?refuse'),/sending disabled/);assert.equal(searches,1);
  }finally{globalThis.fetch=original;rmSync(dir,{recursive:true,force:true});}
 });
