@@ -97,7 +97,7 @@ app.post('/api/research/run',workspace,wrap(async(req,res)=>{
   state.researchRuns=[{id,...brief,createdAt,status:'Running',candidates:[],warnings:[]},...runs].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);await saveState(req.workspaceId,state);
  });
  let result;
- try{result=await discoverBusinesses(brief);}catch(error){
+ try{result=await discoverBusinesses(brief,{previousSources:((await getState(req.workspaceId)).researchRuns||[]).flatMap(r=>(r.candidates||[]).map(c=>c.sourceUrl).filter(Boolean))});}catch(error){
   await transaction(async()=>{const state=await getState(req.workspaceId);const run=state.researchRuns.find(r=>r.id===id);if(run){run.status='Failed';run.warnings=[error.message];}await saveState(req.workspaceId,state);});throw error;
  }
  await transaction(async()=>{const state=await getState(req.workspaceId);const index=state.researchRuns.findIndex(r=>r.id===id);if(index!==-1)state.researchRuns[index]={id,...result};state.activity.unshift({text:`Research completed: ${result.candidates.length} discovery records returned in ${brief.locations.length} location(s). No outreach sent.`,time:new Date().toISOString()});await saveState(req.workspaceId,state);});

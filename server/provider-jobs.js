@@ -26,7 +26,7 @@ export async function executeResearchJob(jobId){
  try{
   const saved=JSON.parse(job.payload);
   if(process.env.SOKAN_SCOUTING_PROVIDER==='tavily'&&(saved.provider!=='tavily'||saved.approveProviderCharge!==true))throw Object.assign(Error('Tavily credits were not approved for this queued job. Create a newly approved schedule.'),{status:409});
-  const result=await discoverBusinesses(job.brief);
+  const result=await discoverBusinesses(job.brief,{previousSources:((await getState(job.workspace_id)).researchRuns||[]).flatMap(r=>(r.candidates||[]).map(c=>c.sourceUrl).filter(Boolean))});
   await transaction(async()=>{
    const state=await getState(job.workspace_id);
    state.researchRuns=[{id:job.id,...result},...(state.researchRuns||[]).filter(r=>r.id!==job.id)].filter(r=>Date.now()-Date.parse(r.createdAt)<7*86400000).slice(0,35);
