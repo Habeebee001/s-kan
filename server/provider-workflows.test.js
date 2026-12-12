@@ -81,9 +81,26 @@ test('Nylas sending is explicit, validated, ledger-protected and never automatic
  assert.equal((await post('/api/integrations/nylas/send',payload)).status,409);
  const user=await store.db.prepare('SELECT workspace_id FROM users WHERE email=?').get('provider-a@agency.example');
  await store.transaction(async()=>{const s=await store.getState(user.workspace_id);s.leads[0].emailVerification={deliverable:true,simulated:false,checkedAt:new Date().toISOString()};await store.saveState(user.workspace_id,s);});
+ assert.equal((await post('/api/integrations/nylas/send',payload)).status,409);assert.equal(calls.filter(c=>c.url.includes('/messages/send')).length,0);
+ assert.equal((await post('/api/action',{type:'lead-status',payload:{id:leadId,status:'Qualified'}})).status,409);
+ const today=new Date().toISOString().slice(0,10);
+ const qualification={id:leadId,decision:'qualify',activity:{url:'https://business.com/news',quote:'Synthetic trading update',date:today},website:{searchUrls:['https://directory.com/business','https://social.com/business'],checkedAt:today,notes:'Synthetic reviewed identity and outgoing links; no website found.'},contact:{url:'https://directory.com/business',quote:'Public business contact hello@provider-business.example'},identityAndLocationConfirmed:true,noWebsiteFoundConfirmed:true,recipientEligibilityConfirmed:true};
+ assert.equal((await post('/api/action',{type:'qualification-review',payload:qualification},b)).status,404);
+ assert.equal((await post('/api/action',{type:'qualification-review',payload:qualification})).status,200);
  assert.equal((await post('/api/integrations/nylas/send',payload)).status,200);
  assert.equal((await post('/api/integrations/nylas/send',payload)).status,409);assert.equal(calls.filter(c=>c.url.includes('/messages/send')).length,1);
- process.env.OUTREACH_SENDING_ENABLED='false';
+ const newLeadResponse=await post('/api/action',{type:'lead-add',payload:{name:'Uncertain Business',city:'London',country:'UK',category:'Florist',email:'hello@uncertain.example',sourceUrl:'https://business.com/uncertain',reason:'Synthetic uncertain-delivery fixture',websiteStatus:'Unknown',publicContactConfirmed:true}});
+ const newLead=(await newLeadResponse.json()).leads[0];
+ const q2={...qualification,id:newLead.id,contact:{url:'https://directory.com/uncertain',quote:'Uncertain Business hello@uncertain.example'}};
+ assert.equal((await post('/api/action',{type:'qualification-review',payload:q2})).status,200);
+ await store.transaction(async()=>{const s=await store.getState(user.workspace_id);s.leads.find(l=>l.id===newLead.id).emailVerification={deliverable:true,simulated:false,checkedAt:new Date().toISOString()};await store.saveState(user.workspace_id,s);});
+ const newDraft=(await(await post('/api/action',{type:'draft',payload:{leadId:newLead.id,subject:'Synthetic uncertain send',body:'Synthetic reviewed body'}})).json()).drafts[0];
+ const fixtureFetch=globalThis.fetch;let uncertainCalls=0;
+ try{globalThis.fetch=async(url,options)=>{if(String(url).includes('/messages/send')){uncertainCalls++;return json({data:{}});}return fixtureFetch(url,options);};
+ const uncertainPayload={...payload,draftId:newDraft.id};assert.equal((await post('/api/integrations/nylas/send',uncertainPayload)).status,502);
+ assert.equal((await post('/api/integrations/nylas/send',uncertainPayload)).status,409);assert.equal(uncertainCalls,1);
+ const delivery=await store.db.prepare('SELECT status FROM provider_deliveries WHERE draft_id=?').get(newDraft.id);assert.match(delivery.status,/Uncertain/);
+ }finally{globalThis.fetch=fixtureFetch;process.env.OUTREACH_SENDING_ENABLED='false';}
 });
 test('Inngest queue validates time, tenant ownership, cancellation and durable execution dedupe',async()=>{
  const payload={niche:'Florists',locations:['London, UK'],runAt:new Date(Date.now()+60000).toISOString(),approveProviderCharge:true};

@@ -1,3 +1,4 @@
+import {reviewQualification,requireQualifiedProspect} from './qualification.js';
 import {researchAssessmentBudget} from './research-budget.js';
 import express from 'express';
 import {assessOwnedSource} from './source-assessment-workflow.js';
@@ -122,9 +123,18 @@ app.post('/api/action',workspace,async(req,res,next)=>{
  const findLead=id=>{const l=state.leads.find(l=>l.id===id);if(!l)fail('Lead not found',404);return l;};
  if(type==='lead-status'){
   if(!stages.includes(p.status))fail('Invalid status');const lead=findLead(p.id);
+  if(p.status==='Qualified'&&req.user){if(!['New','Qualified'].includes(lead.status))fail('Previously contacted prospects cannot re-enter the initial-outreach pilot.',409);requireQualifiedProspect({...lead,status:'Qualified'});}
   if(p.status==='Do not contact')await claim(req.workspaceId,lead,true);
   else if(['Contacted','Replied','Meeting','Won'].includes(p.status))await claim(req.workspaceId,lead);
   lead.status=p.status;log(`${lead.name} moved to ${p.status}.${p.status==='Do not contact'?' Global suppression recorded.':''}`);
+ }
+ else if(type==='qualification-review'){
+  if(!req.user)fail('Sign in required.',401);
+  const lead=findLead(p.id),review=reviewQualification(lead,p,req.user.id);
+  lead.qualification=review;lead.qualified=review.decision==='Qualified';
+  if(review.decision==='Excluded'){lead.website=review.websiteUrl;lead.websiteStatus='Has website';if(lead.status==='Qualified')lead.status='New';}
+  else lead.status='Qualified';
+  log(`${lead.name}: ${review.decision} after evidence review. No message sent.`);
  }
  else if(type==='claim') {const lead=findLead(p.id);if(lead.status==='Do not contact')fail('Contact is suppressed',409);await claim(req.workspaceId,lead);log(`Outreach reserved for ${lead.name}. No message sent.`);}
  else if(type==='research-import'){

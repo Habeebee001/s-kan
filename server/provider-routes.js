@@ -1,3 +1,4 @@
+import {requireQualifiedProspect} from './qualification.js';
 import {bindAuthorizedMailbox} from './mailbox-binding.js';
 import express from 'express';
 import {ownerProfileFor} from './owner-profile.js';
@@ -85,6 +86,7 @@ export function providerRoutes(app){
   await transaction(async()=>{
    const state=await getState(req.workspaceId);draft=state.drafts.find(d=>d.id===req.body.draftId);if(!draft)fail('Draft not found.',404);
    lead=state.leads.find(l=>l.id===draft.leadId);if(!lead||lead.status==='Do not contact'||!validEmail(lead.email))fail('No available contact on this draft.',409);
+   requireQualifiedProspect(lead);
    const v=lead.emailVerification;if(!v?.deliverable||v.simulated||Date.now()-Date.parse(v.checkedAt)>7*86400000||!Number.isFinite(Date.parse(v.checkedAt)))fail('A recent live deliverable verification is required.',409);
    const contact=await registryStatus(req.workspaceId,lead);if(['Suppressed','Unavailable'].includes(contact))fail('Prospect is globally suppressed or reserved elsewhere.',409);
    if(await db.prepare('SELECT id FROM provider_deliveries WHERE workspace_id=? AND draft_id=?').get(req.workspaceId,draft.id))fail('This draft already has a send attempt. Check its outcome; it cannot be sent twice.',409);
