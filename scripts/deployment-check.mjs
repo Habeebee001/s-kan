@@ -9,3 +9,5 @@ if(['corrected-model'].includes(process.env.SOKAN_GROQ_MODEL_CHECK))await import
 if(process.env.SOKAN_SOURCE_ASSESS_REMAINING==='true')await import('./assess-remaining-pilot-sources.mjs');
 if(process.env.SOKAN_RELEASE_RESEARCH_PILOT==='true')await import('./run-release-research-pilot.mjs');
 if(process.env.SOKAN_RELEASE_FINAL_SOURCE==='true')await import('./assess-release-final-source.mjs');
+
+if(process.env.SOKAN_LOCAL_DISCOVERY_SAMPLE==='true')await import('./run-local-discovery-sample.mjs');
